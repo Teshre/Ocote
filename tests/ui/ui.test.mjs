@@ -190,6 +190,17 @@ test('Ctrl+P encuentra un archivo y Enter lo muestra', async () => {
   await assertHealthy();
 });
 
+test('la vista previa colorea el código', {
+  todo: 'index.html no carga lib/atom-one-dark.css: todo el código se ve de un color',
+}, async () => {
+  await ui.page.click('.explorer-item[data-name="proyecto"]');
+  await ui.page.dblclick('.explorer-item[data-name="Cargo.toml"]');
+  await ui.page.waitForSelector('#preview-content .hljs span', { timeout: 3000 });
+  const colors = await ui.page.locator('#preview-content .hljs, #preview-content .hljs span')
+    .evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
+  assert.ok(new Set(colors).size > 1, colors[0]);
+});
+
 test('Ctrl+F busca en la terminal y Escape cierra', {
   todo: 'xterm.js rechaza el resaltado sin allowProposedApi: la búsqueda nunca encuentra nada',
 }, async () => {
