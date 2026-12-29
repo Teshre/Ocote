@@ -194,11 +194,11 @@ mismo en trim → `vRow` invariante. Reposicionar EN el ciclo de render de xterm
 un frame por detrás del canvas → arrastre visible ("doble prompt"). Bug histórico: usar `baseY` los
 dejaba pegados a la pantalla al scrollear.
 
-**Timing crítico de OSC 133 D (para extendCommandBlock):**
-El `endMarker` DEBE crearse síncronamente dentro del OSC handler (con `registerMarker(0)`), NO en un
-requestAnimationFrame. Si se usa rAF, el write() habrá terminado y el cursor estará en la fila del
-nuevo `❯` — más arriba del fin del output real. Los markers info/❯ sí se crean en el rAF de 133 A
-(cursor en ❯): `registerMarker(-1)` = info, `registerMarker(0)` = ❯.
+**Timing crítico de OSC 133 A y D:**
+Los markers DEBEN crearse síncronamente dentro del OSC handler, NO en un requestAnimationFrame: cuando
+corre el rAF ya se procesó el resto del write(), que puede traer varios comandos completos, y el cursor
+está en el último `❯`. En 133 A: `registerMarker(-1)` = info, `registerMarker(0)` = ❯. En 133 D:
+`registerMarker(0)` = fin del output. Solo el dibujo del DOM va en el rAF.
 
 **`_termRenders` (compactos, ajustados a 1 fila ~17px) vs `renders` (tamaño normal para settings picker)**
 

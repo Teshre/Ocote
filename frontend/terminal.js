@@ -127,7 +127,7 @@ function bindTerminalShell(term, shellId) {
   // OSC 133 — shell integration markers.
   //
   // A: al final del PROMPT (después de ❯).
-  //    Leemos cursor con rAF para que el write() haya terminado y ❯ esté en pantalla.
+  //    Leemos el cursor SÍNCRONAMENTE: ❯ ya está escrito y el cursor sigue en su fila.
   //    Guardamos lastChevronRow para que 133 D lo use más adelante.
   //    También marcamos el inicio del "ciclo de comando" para medir la duración.
   //
@@ -156,16 +156,21 @@ function bindTerminalShell(term, shellId) {
       // Marcar inicio del ciclo de comando (A = prompt listo, usuario va a escribir)
       commandStartTime = Date.now();
 
+      // Leer el cursor SÍNCRONAMENTE: 133 A va después de ❯, así que ya está en su
+      // fila. En el rAF, si varios comandos terminan antes del siguiente frame (o la
+      // ventana está en segundo plano), todos los prompts leerían la fila del último.
+      const buf = term.buffer.active;
+      const chevronAbsRow = buf.baseY + buf.cursorY;
+      const infoAbsRow = Math.max(0, chevronAbsRow - 1);
+      // Anclar con MARKERS de xterm: siguen a su línea ante trim/reflow, en vez
+      // de un número fijo que se desincroniza. registerMarker(offset) ancla en
+      // baseY+cursorY+offset (cursor en ❯): info = -1, ❯ = 0.
+      const infoMarker = _makeMarker(term, -1, infoAbsRow);
+      const chevMarker = _makeMarker(term, 0, chevronAbsRow);
+      lastChevronRow = { infoMarker, chevMarker };
+
+      // Solo el DOM espera al rAF, fuera del ciclo de parse de xterm.
       requestAnimationFrame(() => {
-        const buf = term.buffer.active;
-        const chevronAbsRow = buf.baseY + buf.cursorY;
-        const infoAbsRow = Math.max(0, chevronAbsRow - 1);
-        // Anclar con MARKERS de xterm: siguen a su línea ante trim/reflow, en vez
-        // de un número fijo que se desincroniza. registerMarker(offset) ancla en
-        // baseY+cursorY+offset (cursor en ❯): info = -1, ❯ = 0.
-        const infoMarker = _makeMarker(term, -1, infoAbsRow);
-        const chevMarker = _makeMarker(term, 0, chevronAbsRow);
-        lastChevronRow = { infoMarker, chevMarker };
         window.OCOTE_PROMPT?.showPromptOverlay(term, meta, infoMarker);
       });
 

@@ -163,20 +163,38 @@ test('una pestaña de fondo marca en rojo un comando fallido', async () => {
   await ui.page.waitForSelector('.tab-status[data-status="error"]', { timeout: 3000 });
 });
 
-test('el prompt queda alineado con su línea después de hacer scroll', async () => {
-  const misaligned = () => ui.page.evaluate(() => {
-    const { term } = window.TAB_MANAGER.getTab(window.ocoteActiveShellId);
-    const screen = term.element.querySelector('.xterm-screen').getBoundingClientRect();
-    const row = screen.height / term.rows;
-    const shown = [...term.element.querySelectorAll('.ocote-ol')].filter((el) => el.getClientRects().length);
-    return {
-      shown: shown.length,
-      bad: shown.map((el) => Math.round((el.getBoundingClientRect().top - screen.top) / row))
-        .filter((r) => r >= 0 && r < term.rows)
-        .map((r) => term.buffer.active.getLine(term.buffer.active.viewportY + r).translateToString(true))
-        .filter((line) => !line.startsWith('~ ')),
-    };
+// Prompts dibujados a la vista y las líneas donde alguno quedó fuera de lugar.
+const misaligned = () => ui.page.evaluate(() => {
+  const { term } = window.TAB_MANAGER.getTab(window.ocoteActiveShellId);
+  const screen = term.element.querySelector('.xterm-screen').getBoundingClientRect();
+  const row = screen.height / term.rows;
+  const shown = [...term.element.querySelectorAll('.ocote-ol')].filter((el) => el.getClientRects().length);
+  return {
+    shown: shown.length,
+    bad: shown.map((el) => Math.round((el.getBoundingClientRect().top - screen.top) / row))
+      .filter((r) => r >= 0 && r < term.rows)
+      .map((r) => term.buffer.active.getLine(term.buffer.active.viewportY + r).translateToString(true))
+      .filter((line) => !line.startsWith('~ ')),
+  };
+});
+
+test('cada prompt conserva su diseño cuando varios comandos terminan a la vez', async () => {
+  // Como al pegar varias líneas: toda la salida llega antes de que se pinte la pantalla.
+  await eventually((s) => s.prompts.length === 1);
+  await ui.page.evaluate(() => {
+    window.__TAURI__.invoke('write_to_shell', {
+      shellId: window.ocoteActiveShellId, input: 'echo uno\rfalse\recho dos\recho tres\r',
+    });
   });
+  await eventually((s) => s.terminal.includes('tres'));
+  await ui.page.waitForTimeout(200);
+  assert.deepEqual(await misaligned(), { shown: 5, bad: [] });
+  const rows = await ui.page.evaluate(() => [...document.querySelectorAll('.ocote-ol')].map((el) => el.style.top));
+  assert.equal(new Set(rows).size, 5, `prompts encimados: ${rows}`);
+  await assertHealthy();
+});
+
+test('el prompt queda alineado con su línea después de hacer scroll', async () => {
   await ui.run('lines 60');
   await ui.run('echo fin');
   await eventually((s) => s.terminal.includes('fin'));

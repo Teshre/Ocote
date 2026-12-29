@@ -20,6 +20,7 @@ Comprueba `prompts` (lo dibujado encima) contra `terminal` (el texto de xterm). 
 
 ## Qué suele confundir
 - El prompt visible es HTML sobre la terminal. Un desfase aparece al hacer scroll, cambiar el ancho o cambiar la fuente.
+- Varios comandos pueden terminar antes de que se pinte la pantalla (al pegar varias líneas). Cada prompt debe conservar su diseño; `ui run` espera entre comandos y no lo reproduce, la prueba automática sí.
 - `minimal` y `passthrough` no dibujan nada encima: `prompts` vacío es correcto.
 - En pantalla completa no debe haber prompts ni sugerencias.
 - El shell simulado solo entiende `cd`, `ls`, `echo`, `false`, `clear`, `lines` y `tui`.
