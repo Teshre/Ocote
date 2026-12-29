@@ -1,0 +1,219 @@
+// Lo que una persona ve y hace en Ocote, con el backend simulado.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { openOcote } from './harness.mjs';
+
+let ui;
+beforeEach(async () => { ui = await openOcote(); });
+afterEach(async () => { await ui.close(); });
+
+// Repite la lectura hasta que se cumpla la condición; si no, muestra lo último visto.
+async function eventually(check, timeout = 4000) {
+  const limit = Date.now() + timeout;
+  let seen;
+  do {
+    seen = await ui.snapshot();
+    if (check(seen)) return seen;
+    await ui.page.waitForTimeout(50);
+  } while (Date.now() < limit);
+  assert.fail(`No se cumplió: ${check}\nÚltimo estado: ${JSON.stringify(seen, null, 2)}`);
+}
+
+async function assertHealthy() {
+  const { unknown, rejected } = await ui.mock();
+  assert.deepEqual(ui.errors, [], 'errores de JavaScript');
+  assert.deepEqual(unknown, [], 'comandos de Tauri sin simular');
+  assert.deepEqual(rejected, [], 'operaciones fuera del cwd del shell');
+}
+
+test('arranca con un prompt, el explorador y sin errores', async () => {
+  const s = await ui.snapshot();
+  assert.deepEqual(s.explorer, ['..', 'Café Divergente', 'proyecto', 'notas.md']);
+  assert.equal(s.tabs.length, 1);
+  assert.equal(s.terminal.at(-1).trim(), '❯');
+  await eventually((x) => x.prompts.length === 1);
+  await assertHealthy();
+});
+
+test('la bienvenida aparece en el primer uso y se cierra', async () => {
+  await ui.close();
+  ui = await openOcote({ onboarding: true });
+  await eventually((s) => s.open.includes('onboarding'));
+  await ui.page.click('#onboarding-btn');
+  await eventually((s) => !s.open.includes('onboarding'));
+  await assertHealthy();
+});
+
+test('cd actualiza el explorador y la ruta, también con acentos', async () => {
+  await ui.run('cd "Café Divergente"');
+  const s = await eventually((x) => x.explorer.includes('menú.md'));
+  assert.equal(s.cwd, '/home/demo/Café Divergente');
+  assert.equal(s.tabs[0].name, 'Café Divergente');
+  await ui.run('cd ..');
+  await eventually((x) => x.explorer.includes('notas.md'));
+  await assertHealthy();
+});
+
+test('clic en una carpeta cambia el directorio de la terminal', async () => {
+  await ui.page.click('.explorer-item[data-name="proyecto"]');
+  const s = await eventually((x) => x.explorer.includes('Cargo.toml'));
+  assert.equal(s.cwd, '/home/demo/proyecto');
+  await assertHealthy();
+});
+
+// Las pruebas con `todo` describen errores reales que siguen en la app. Fallan sin
+// romper la revisión; al arreglar el error, quita el `todo`.
+test('el explorador sigue al shell sin depender del sondeo', {
+  todo: 'terminal.js anula lastPromptMeta antes de avisar al explorador',
+}, async () => {
+  // Así se comporta Windows: get_shell_cwd no está implementado ahí.
+  await ui.page.evaluate(() => {
+    const { invoke } = window.__TAURI__;
+    window.__TAURI__.invoke = (command, args) => (command === 'get_shell_cwd'
+      ? Promise.reject('no implementado en Windows') : invoke(command, args));
+  });
+  await ui.run('cd proyecto');
+  await eventually((s) => s.explorer.includes('Cargo.toml'));
+});
+
+test('el nombre de una carpeta no puede ejecutar comandos al abrirla', {
+  todo: 'explorer.js y searcher.js envían cd "ruta" en vez de usar escShell()',
+}, async () => {
+  await ui.page.evaluate(() => {
+    window.__mock.addDir('$(whoami)');
+    dirCache.clear();
+    return loadDirectory('/home/demo');
+  });
+  await ui.page.click('.explorer-item[data-name="$(whoami)"]');
+  const { writes } = await ui.mock();
+  assert.equal(writes.at(-1).input, "cd '/home/demo/$(whoami)'\r");
+});
+
+test('el nombre de una rama se muestra como texto, no como HTML', async () => {
+  const branch = '<img src=x onerror=window.__xss=1>';
+  for (const preset of ['pill', 'ribbon', 'rail', 'block']) {
+    await ui.close();
+    ui = await openOcote({ storage: { ocote_prompt: preset } });
+    await ui.page.evaluate((b) => window.__mock.setBranch(window.ocoteActiveShellId, b), branch);
+    await ui.run('echo hola');
+    await eventually((s) => s.prompts.some((p) => p.includes(branch)));
+    assert.equal(await ui.page.locator('.ocote-ol img').count(), 0, preset);
+    assert.equal(await ui.page.evaluate(() => window.__xss), undefined, preset);
+  }
+});
+
+test('pestañas: abrir, cambiar y cerrar', async () => {
+  await ui.page.keyboard.press('Control+t');
+  await eventually((s) => s.tabs.length === 2 && s.tabs[1].active);
+  await ui.page.locator('.tab-name').first().click();
+  await eventually((s) => s.tabs[0].active);
+  await ui.page.keyboard.press('Control+w');
+  await eventually((s) => s.tabs.length === 1);
+  await assertHealthy();
+});
+
+test('paneles: dividir conserva la terminal y cerrar deja uno', async () => {
+  await ui.run('echo sigo aquí');
+  const original = (await ui.snapshot()).activeShell;
+  await ui.page.click('#split-row-btn');
+  await eventually((s) => s.panes === 2);
+  await ui.page.click('#split-col-btn');
+  const three = await eventually((s) => s.panes === 3);
+  assert.equal(three.tabs.length, 1);
+  await ui.page.locator(`.terminal-pane[data-shell-id="${original}"]`).click();
+  await eventually((s) => s.activeShell === original && s.terminal.includes('sigo aquí'));
+  await ui.page.keyboard.press('Control+w');
+  await eventually((s) => s.panes === 2);
+  await assertHealthy();
+});
+
+test('una pestaña de fondo marca en rojo un comando fallido', async () => {
+  const first = (await ui.snapshot()).activeShell;
+  await ui.page.keyboard.press('Control+t');
+  await eventually((s) => s.tabs.length === 2 && s.activeShell !== first);
+  await ui.page.evaluate((id) => window.__mock.prompt(id, 1), first);
+  await ui.page.waitForSelector('.tab-status[data-status="error"]', { timeout: 3000 });
+});
+
+test('el prompt queda alineado con su línea después de hacer scroll', async () => {
+  const misaligned = () => ui.page.evaluate(() => {
+    const { term } = window.TAB_MANAGER.getTab(window.ocoteActiveShellId);
+    const screen = term.element.querySelector('.xterm-screen').getBoundingClientRect();
+    const row = screen.height / term.rows;
+    const shown = [...term.element.querySelectorAll('.ocote-ol')].filter((el) => el.getClientRects().length);
+    return {
+      shown: shown.length,
+      bad: shown.map((el) => Math.round((el.getBoundingClientRect().top - screen.top) / row))
+        .filter((r) => r >= 0 && r < term.rows)
+        .map((r) => term.buffer.active.getLine(term.buffer.active.viewportY + r).translateToString(true))
+        .filter((line) => !line.startsWith('~ ')),
+    };
+  });
+  await ui.run('lines 60');
+  await ui.run('echo fin');
+  await eventually((s) => s.terminal.includes('fin'));
+  for (const amount of [0, -5, -20, 10, 100]) {
+    await ui.page.evaluate((n) => window.TAB_MANAGER.getTab(window.ocoteActiveShellId).term.scrollLines(n), amount);
+    await ui.page.waitForTimeout(100);
+    assert.deepEqual((await misaligned()).bad, [], `scroll ${amount}`);
+  }
+  assert.ok((await misaligned()).shown > 0);
+});
+
+test('una app de pantalla completa oculta los prompts y el autocompletado', async () => {
+  await ui.run('tui');
+  await eventually((s) => s.terminal[0] === 'TUI simulada' && s.prompts.length === 0);
+  await ui.page.keyboard.type('gi');
+  await ui.page.waitForTimeout(400);
+  assert.ok(!(await ui.snapshot()).open.includes('autocomplete'));
+  await ui.page.keyboard.type('q');
+  await eventually((s) => s.prompts.length > 0);
+});
+
+test('el autocompletado sugiere y desaparece al ejecutar', async () => {
+  await ui.page.evaluate(() => window.TAB_MANAGER.getTab(window.ocoteActiveShellId).term.focus());
+  await ui.page.keyboard.type('gr');
+  await eventually((s) => s.open.includes('autocomplete'));
+  assert.equal(await ui.page.locator('.autocomplete-name').first().textContent(), 'grep');
+  await ui.page.keyboard.press('Enter');
+  await eventually((s) => !s.open.includes('autocomplete'));
+});
+
+test('Ctrl+P encuentra un archivo y Enter lo muestra', async () => {
+  await ui.page.keyboard.press('Control+p');
+  await ui.page.keyboard.type('main');
+  await ui.page.waitForSelector('.fs-result[data-name="main.rs"]', { timeout: 3000 });
+  await ui.page.keyboard.press('Enter');
+  await eventually((s) => s.open.includes('preview'));
+  await ui.page.waitForSelector('#preview-content .hljs', { timeout: 3000 });
+  assert.match(await ui.page.textContent('#preview-content'), /println!/);
+  await assertHealthy();
+});
+
+test('Ctrl+F busca en la terminal y Escape cierra', {
+  todo: 'xterm.js rechaza el resaltado sin allowProposedApi: la búsqueda nunca encuentra nada',
+}, async () => {
+  await ui.run('echo aguja');
+  await ui.page.keyboard.press('Control+f');
+  await eventually((s) => s.open.includes('terminalSearch'));
+  await ui.page.keyboard.type('aguja');
+  await ui.page.keyboard.press('Enter');
+  await ui.page.waitForFunction(() => window.TAB_MANAGER.getTab(window.ocoteActiveShellId).term.getSelection() === 'aguja', null, { timeout: 3000 });
+  await ui.page.keyboard.press('Escape');
+  await eventually((s) => !s.open.includes('terminalSearch'));
+});
+
+test('Configuración: las cuatro secciones abren y el tema se aplica', async () => {
+  await ui.page.click('#settings-btn');
+  for (const tab of ['general', 'shell', 'aliases', 'appearance']) {
+    await ui.page.click(`.settings-tab-btn[data-tab="${tab}"]`);
+    assert.ok(await ui.page.isVisible(`.settings-tab-content[data-tab="${tab}"]`), tab);
+  }
+  const accent = () => ui.page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+  const before = await accent();
+  await ui.page.locator('#theme-grid > *').nth(3).click();
+  assert.notEqual(await accent(), before);
+  await ui.page.keyboard.press('Escape');
+  await eventually((s) => !s.open.includes('settings'));
+  await assertHealthy();
+});

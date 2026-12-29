@@ -1,0 +1,58 @@
+# check.yml — Revisión automática de cada pull request.
+# No publica ni firma nada; release.yml sigue encargándose de las versiones.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Un push nuevo cancela la revisión anterior de la misma rama.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    name: Interfaz y reglas
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/ui/package-lock.json
+      - name: Instalar zsh (prueba del historial)
+        run: sudo apt-get update && sudo apt-get install -y zsh
+      - name: Instalar Playwright y Chromium
+        working-directory: tests/ui
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Probar
+        working-directory: tests/ui
+        run: npm test
+
+  rust:
+    name: Rust
+    # Tauri v1 necesita webkit2gtk 4.0, que Ubuntu 24.04 ya no incluye.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+      - name: Dependencias de Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev \
+            libappindicator3-dev librsvg2-dev patchelf libssl-dev \
+            libsoup2.4-dev libjavascriptcoregtk-4.0-dev
+      - name: Probar
+        working-directory: src-tauri
+        run: cargo test --locked

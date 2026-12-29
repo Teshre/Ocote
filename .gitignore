@@ -32,9 +32,11 @@ pnpm-debug.log*
 .env.local
 .env.*.local
 
-# AI agent state (opencode, Claude Code, etc.) — local al entorno de desarrollo
+# AI agent state (opencode, Claude Code, etc.) — local al entorno de desarrollo.
+# Excepción: las skills del proyecto sí se comparten.
 .agents/
-.claude/
+.claude/*
+!.claude/skills/
 skills-lock.json
 
 # demo/ — proyecto HyperFrames local usado para generar previews del README
