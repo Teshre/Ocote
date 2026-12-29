@@ -76,17 +76,45 @@ test('el explorador sigue al shell sin depender del sondeo', {
   await eventually((s) => s.explorer.includes('Cargo.toml'));
 });
 
-test('el nombre de una carpeta no puede ejecutar comandos al abrirla', {
-  todo: 'explorer.js y searcher.js envían cd "ruta" en vez de usar escShell()',
-}, async () => {
-  await ui.page.evaluate(() => {
-    window.__mock.addDir('$(whoami)');
+test('el nombre de una carpeta no puede ejecutar comandos al abrirla', async () => {
+  const lastWrite = async () => (await ui.mock()).writes.at(-1).input;
+  const show = (name) => ui.page.evaluate((n) => {
+    window.__mock.addDir(n);
     dirCache.clear();
     return loadDirectory('/home/demo');
-  });
+  }, name);
+
+  // Explorador
+  await show('$(whoami)');
   await ui.page.click('.explorer-item[data-name="$(whoami)"]');
-  const { writes } = await ui.mock();
-  assert.equal(writes.at(-1).input, "cd '/home/demo/$(whoami)'\r");
+  assert.equal(await lastWrite(), "cd '/home/demo/$(whoami)'\r");
+  await ui.run('cd /home/demo');
+  await eventually((s) => s.explorer.includes('$(whoami)'));
+
+  // Menú de la ruta
+  await ui.page.click('.explorer-bc-segment[data-dropdown="true"]');
+  await ui.page.click('.explorer-bc-dropdown-item[data-path="/home/demo/$(whoami)"]');
+  assert.equal(await lastWrite(), "cd '/home/demo/$(whoami)'\r");
+  await ui.run('cd /home/demo');
+  await eventually((s) => s.explorer.includes('$(whoami)'));
+
+  // Buscador de archivos: abrir y pegar la ruta
+  for (const [key, expected] of [['Enter', "\x15cd '/home/demo/$(whoami)'\r"], ['Control+Enter', "'/home/demo/$(whoami)'"]]) {
+    await ui.page.keyboard.press('Control+p');
+    await ui.page.keyboard.type('whoami');
+    await ui.page.waitForSelector('.fs-result', { timeout: 3000 });
+    await ui.page.keyboard.press(key);
+    assert.equal(await lastWrite(), expected, key);
+    await ui.run('cd /home/demo');
+  }
+
+  // Un Ctrl+C dentro del nombre cancelaría las comillas: no se envía nada.
+  await show('a\x03whoami');
+  const before = (await ui.mock()).writes.length;
+  await ui.page.locator('.explorer-item', { hasText: 'whoami' }).last().click();
+  await ui.page.waitForTimeout(100);
+  const sent = (await ui.mock()).writes.slice(before).map((w) => w.input);
+  assert.ok(sent.every((input) => !input.includes('\x03')), JSON.stringify(sent));
 });
 
 test('el nombre de una rama se muestra como texto, no como HTML', async () => {
