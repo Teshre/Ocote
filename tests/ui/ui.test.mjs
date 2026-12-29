@@ -63,9 +63,7 @@ test('clic en una carpeta cambia el directorio de la terminal', async () => {
 
 // Las pruebas con `todo` describen errores reales que siguen en la app. Fallan sin
 // romper la revisión; al arreglar el error, quita el `todo`.
-test('el explorador sigue al shell sin depender del sondeo', {
-  todo: 'terminal.js anula lastPromptMeta antes de avisar al explorador',
-}, async () => {
+test('el explorador sigue al shell sin depender del sondeo', async () => {
   // Así se comporta Windows: get_shell_cwd no está implementado ahí.
   await ui.page.evaluate(() => {
     const { invoke } = window.__TAURI__;
@@ -128,6 +126,19 @@ test('el nombre de una rama se muestra como texto, no como HTML', async () => {
     assert.equal(await ui.page.locator('.ocote-ol img').count(), 0, preset);
     assert.equal(await ui.page.evaluate(() => window.__xss), undefined, preset);
   }
+});
+
+test('al volver a una pestaña el explorador muestra su carpeta más reciente', async () => {
+  const first = (await ui.snapshot()).activeShell;
+  await ui.page.keyboard.press('Control+t');
+  await eventually((x) => x.tabs.length === 2 && x.activeShell !== first);
+  // La primera pestaña cambia de carpeta mientras está de fondo.
+  await ui.page.evaluate((id) => window.__TAURI__.invoke('write_to_shell', { shellId: id, input: 'cd proyecto\r' }), first);
+  await ui.page.waitForTimeout(200);
+  assert.ok((await ui.snapshot()).explorer.includes('notas.md'), 'el explorador no cambia por una pestaña de fondo');
+  await ui.page.locator('.tab-name').first().click();
+  await eventually((x) => x.explorer.includes('Cargo.toml'));
+  await assertHealthy();
 });
 
 test('pestañas: abrir, cambiar y cerrar', async () => {
@@ -218,9 +229,7 @@ test('Ctrl+P encuentra un archivo y Enter lo muestra', async () => {
   await assertHealthy();
 });
 
-test('la vista previa colorea el código', {
-  todo: 'index.html no carga lib/atom-one-dark.css: todo el código se ve de un color',
-}, async () => {
+test('la vista previa colorea el código', async () => {
   await ui.page.click('.explorer-item[data-name="proyecto"]');
   await ui.page.dblclick('.explorer-item[data-name="Cargo.toml"]');
   await ui.page.waitForSelector('#preview-content .hljs span', { timeout: 3000 });
@@ -229,9 +238,7 @@ test('la vista previa colorea el código', {
   assert.ok(new Set(colors).size > 1, colors[0]);
 });
 
-test('Ctrl+F busca en la terminal y Escape cierra', {
-  todo: 'xterm.js rechaza el resaltado sin allowProposedApi: la búsqueda nunca encuentra nada',
-}, async () => {
+test('Ctrl+F busca en la terminal y Escape cierra', async () => {
   await ui.run('echo aguja');
   await ui.page.keyboard.press('Control+f');
   await eventually((s) => s.open.includes('terminalSearch'));

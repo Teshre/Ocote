@@ -25,5 +25,4 @@ ui press Escape
 Comprueba `open` en `snapshot`: `fileSearch` o `terminalSearch`.
 
 ## Qué suele confundir
-- `Control+f` abre la barra pero la búsqueda falla: xterm.js exige `allowProposedApi` para resaltar. Es un error conocido, con prueba `todo`, y deja un mensaje en `errors`.
 - La búsqueda de archivos espera un momento después de escribir.

@@ -131,6 +131,9 @@
       '--bg-terminal': d.bg, '--bg-sidebar': sidebar, '--bg-input': input, '--bg-tooltip': input,
       '--text-primary': d.fg, '--text-secondary': isLight ? shade(d.fg,+0.18) : shade(d.fg,-0.18),
       '--text-dim': d.comment,
+      // Código e íconos usan la paleta del tema; con valores fijos no se leían en los claros.
+      '--syntax-red': n[1], '--syntax-green': n[2], '--syntax-yellow': n[3],
+      '--syntax-blue': n[4], '--syntax-teal': n[6],
       '--accent': accent, '--accent-dim': accentRgba(isLight ? 0.14 : 0.18),
       '--border': border, '--border-strong': borderStrong, '--hover-bg': hoverBg,
       '--watermark': accent,

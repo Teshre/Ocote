@@ -62,7 +62,8 @@ async function initExplorer() {
 // en PowerShell NO cambia con Set-Location (PS mantiene su ubicación interna).
 // El polling revertiría el sync correcto del OSC. Queda solo como fallback para
 // passthrough (shells sin integración OSC).
-const _oscManagedShells = new Set();
+// shellId → último cwd reportado, para no perderlo si la pestaña está de fondo.
+const _oscCwds = new Map();
 
 function startSyncPolling() {
     if (syncInterval) clearInterval(syncInterval);
@@ -72,7 +73,7 @@ function startSyncPolling() {
             const activeShell = window.ocoteActiveShellId;
             if (!activeShell) return;
             // Si este shell emite OSC 6731, el OSC es la fuente de verdad — no pollear.
-            if (_oscManagedShells.has(activeShell)) return;
+            if (_oscCwds.has(activeShell)) return;
             const cwd = await window.__TAURI__.invoke('get_shell_cwd', { shellId: activeShell });
             if (cwd && cwd !== lastSyncedPath) {
                 console.log('[Explorer] Sync: terminal CWD changed to', cwd);
@@ -94,17 +95,20 @@ function startSyncPolling() {
 // directo, tab-completion, historial, pushd/popd, symlinks — lo que sea, porque
 // es el PWD efectivo del proceso, no una adivinanza del texto tecleado.
 
-window.onShellCwdChanged = function (cwdRaw) {
+window.onShellCwdChanged = function (cwdRaw, shellId) {
     if (!cwdRaw) return;
-    // Este shell tiene integración OSC → marcarlo para que el polling no lo toque.
-    if (window.ocoteActiveShellId) _oscManagedShells.add(window.ocoteActiveShellId);
+    // Sin home todavía no se puede expandir ~. initExplorer carga home enseguida.
+    if (!homePath && cwdRaw.startsWith('~')) return;
     // Expandir ~ → home (el shell envía la ruta abreviada)
     let path = cwdRaw;
     if (path === '~') {
-        path = homePath || path;
+        path = homePath;
     } else if (path.startsWith('~/')) {
-        path = (homePath || '') + path.slice(1);
+        path = homePath + path.slice(1);
     }
+    // Este shell tiene integración OSC → el polling ya no lo toca.
+    _oscCwds.set(shellId, path);
+    if (shellId !== window.ocoteActiveShellId) return;
     if (path && path !== currentPath) {
         loadDirectory(path, { instant: true });
         if (window.TAB_MANAGER && window.ocoteActiveShellId) {
@@ -1553,7 +1557,8 @@ window._syncExplorerToActiveShell = async function () {
     const activeShell = window.ocoteActiveShellId;
     if (!activeShell) return;
     try {
-        const cwd = await window.__TAURI__.invoke('get_shell_cwd', { shellId: activeShell });
+        const cwd = _oscCwds.get(activeShell)
+            ?? await window.__TAURI__.invoke('get_shell_cwd', { shellId: activeShell });
         if (cwd && cwd !== currentPath) {
             await loadDirectory(cwd);
         }

@@ -1155,6 +1155,15 @@ button:focus-visible {
   background: transparent !important;
   color: var(--text-primary);
 }
+#preview-content :is(.hljs-comment, .hljs-quote) { color: var(--text-dim); font-style: italic; }
+#preview-content :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-literal) { color: var(--accent); }
+#preview-content :is(.hljs-string, .hljs-regexp, .hljs-addition) { color: var(--syntax-green); }
+#preview-content :is(.hljs-title, .hljs-section, .hljs-link, .hljs-meta) { color: var(--syntax-blue); }
+#preview-content :is(.hljs-number, .hljs-attr, .hljs-attribute, .hljs-symbol, .hljs-bullet) { color: var(--syntax-yellow); }
+#preview-content :is(.hljs-type, .hljs-built_in, .hljs-variable, .hljs-template-variable) { color: var(--syntax-teal); }
+#preview-content :is(.hljs-name, .hljs-tag, .hljs-deletion) { color: var(--syntax-red); }
+#preview-content .hljs-emphasis { font-style: italic; }
+#preview-content .hljs-strong { font-weight: 700; }
 
 /* Preview de imágenes */
 #preview-content .preview-image {

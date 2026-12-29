@@ -47,6 +47,8 @@ function createTerminalInstance(container) {
     // en vez de caracteres especiales (©, ∆, etc.). Necesario para que
     // fzf Alt+C funcione y para atajos Alt en vim, emacs, etc.
     macOptionIsMeta: true,
+    // El resaltado de Ctrl+F (SearchAddon) usa una API que xterm.js bloquea sin esto.
+    allowProposedApi: true,
     // convertEol: false — un PTY ya envía \r\n. Con true, xterm reconvierte
     // \n→\r\n y desalinea el cursor en redibujados complejos (p10k).
     convertEol: false,
@@ -102,22 +104,19 @@ function bindTerminalShell(term, shellId) {
     if (sep === -1 || data.slice(0, sep) !== 'prompt') return false;
     try {
       lastPromptMeta = JSON.parse(data.slice(sep + 1));
+      // Copia propia: OSC 133 A pone lastPromptMeta en null antes de que
+      // set_shell_cwd termine, y el explorador nunca recibía el aviso.
+      const cwd = lastPromptMeta?.cwd;
       // CRÍTICO: actualizar el cwd del backend ANTES de notificar al explorador.
       // Si el explorador llama list_directory antes de que set_shell_cwd
       // termine, el backend valida contra el cwd anterior y rechaza con
       // "Operación fuera del directorio permitido". Ordenar así elimina la
       // race condition en cada `cd`.
-      if (lastPromptMeta?.cwd) {
-        window.__TAURI__.invoke('set_shell_cwd', {
-          shellId,
-          cwd: lastPromptMeta.cwd,
-        })
+      if (cwd) {
+        window.__TAURI__.invoke('set_shell_cwd', { shellId, cwd })
         .catch((e) => console.warn('[ocote] no se pudo actualizar shell cwd:', e))
         .finally(() => {
-          // Solo sincronizamos el explorador si este shell es el tab activo.
-          if (lastPromptMeta?.cwd && shellId === window.ocoteActiveShellId) {
-            window.onShellCwdChanged?.(lastPromptMeta.cwd);
-          }
+          window.onShellCwdChanged?.(cwd, shellId);
         });
       }
     } catch (_) {}

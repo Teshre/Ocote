@@ -61,7 +61,6 @@ frontend/
   lib/
     highlight.min.js ← highlight.js (colorear código en preview)
     addon-search.js  ← SearchAddon de xterm.js (búsqueda en terminal)
-    atom-one-dark.css← tema visual de highlight.js
 ckb/
   commands.json      ← fuente de datos CKB (153 comandos × 5 idiomas)
 ```
@@ -239,7 +238,7 @@ macOS espera el arte a 824×824 centrado en 1024 (margen 100px) o el ícono se v
 Cargado vía `pwsh -NoExit -Command ". '<hook>'"` (corre tras los `$PROFILE`). `function prompt` emite OSC 6731/133 D al inicio (Write-Host, side-effect) y OSC 133 A al final del string retornado. Exit code: capturar `$?`/`$LASTEXITCODE` en la PRIMERA línea de prompt. PSReadLine aporta autosuggestions (`PredictionSource History`) + highlighting nativos. fzf: handlers manuales de PSReadLine (no hay `fzf --powershell`). En Windows, `pty.rs` prefiere `pwsh.exe`, fallback `powershell.exe`. Probar en macOS: `SHELL=$(which pwsh) pnpm tauri dev`.
 
 **Sync explorador con PowerShell (gotcha):**
-PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su ubicación interna). Por eso el polling `get_shell_cwd` (que lee el cwd del proceso) revierte el sync. Solución: `explorer.js` marca shells que emiten OSC 6731 como `_oscManagedShells` y el polling los ignora (el OSC es autoritativo). El polling queda solo para passthrough.
+PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su ubicación interna). Por eso el polling `get_shell_cwd` (que lee el cwd del proceso) revierte el sync. Solución: `explorer.js` marca shells que emiten OSC 6731 como `_oscCwds` y el polling los ignora (el OSC es autoritativo). El polling queda solo para passthrough.
 
 **Bundling de binarios por plataforma (Tauri v1):**
 Los binarios viven en `resources/bin/<plataforma>/`. El bundle NO los lista en `tauri.conf.json` (base); cada build los toma de `tauri.macos.conf.json` / `tauri.linux.conf.json` / `tauri.windows.conf.json`, que Tauri auto-mergea según el OS. GOTCHA: el merge REEMPLAZA arrays (no concatena), así que cada config de plataforma repite la lista COMPLETA de recursos (hooks, plugins, íconos) + solo sus binarios. Si agregas un recurso común nuevo, hay que añadirlo a los 3 configs de plataforma (o el base si no es por-plataforma). macOS incluye darwin-arm64 + darwin-x64 (para builds universales).
