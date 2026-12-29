@@ -322,7 +322,8 @@
       const cwd = sn && sn.cwd;
       if (cwd) {
         try {
-          await invoke('write_to_shell', { shellId, input: `cd ${JSON.stringify(cwd)}\r` });
+          const input = window.OCOTE_SHELL.cd(shellId, cwd);
+          if (input) await invoke('write_to_shell', { shellId, input });
         } catch (_) {}
       }
       return { kind: 'leaf', shellId };
@@ -446,7 +447,8 @@
     renderTab(tab);
 
     if (cwd) {
-      try { await invoke('write_to_shell', { shellId: newShell, input: `cd ${JSON.stringify(cwd)}\r` }); } catch (_) {}
+      const input = window.OCOTE_SHELL.cd(newShell, cwd);
+      try { if (input) await invoke('write_to_shell', { shellId: newShell, input }); } catch (_) {}
       updateTabName(newShell, cwd);
     }
 

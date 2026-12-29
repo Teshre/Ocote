@@ -74,7 +74,7 @@
   }
 
   function unquote(arg) {
-    if (/^'.*'$/s.test(arg)) return arg.slice(1, -1).replace(/'\\''/g, "'");
+    if (/^'.*'$/s.test(arg)) return arg.slice(1, -1).replace(/'\\(['\\])'/g, '$1');
     if (/^".*"$/s.test(arg)) return arg.slice(1, -1).replace(/\\(["\\$`])/g, '$1');
     return arg.replace(/\\(.)/g, '$1');
   }

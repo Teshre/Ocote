@@ -27,8 +27,8 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: tests/ui/package-lock.json
-      - name: Instalar zsh (prueba del historial)
-        run: sudo apt-get update && sudo apt-get install -y zsh
+      - name: Instalar zsh y fish (pwsh y bash ya vienen)
+        run: sudo apt-get update && sudo apt-get install -y zsh fish
       - name: Instalar Playwright y Chromium
         working-directory: tests/ui
         run: npm ci && npx playwright install --with-deps chromium

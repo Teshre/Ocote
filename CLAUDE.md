@@ -38,6 +38,7 @@ frontend/
   index.html         ← layout principal; orden de scripts crítico (ver abajo)
   themes.js          ← 8 temas oficiales generados desde OCOTE_THEME_DATA (base16)
   prompt.js          ← overlay HTML por preset + previewHtml()
+  shell-quote.js     ← comillas seguras para enviar rutas al shell
   terminal.js        ← factory xterm.js + OSC handlers (6731, 133) en bindTerminalShell()
   tab-manager.js     ← barra de tabs, múltiples terminales
   explorer.js        ← panel lateral, breadcrumb, menú contextual, operaciones de archivo
@@ -136,6 +137,7 @@ ckb/
 ```html
 <script src="themes.js"></script>   ← 1º: define OCOTE_THEMES + tokens antes que cualquier terminal
 <script src="prompt.js"></script>   ← 2º: define OCOTE_PROMPT antes que terminal.js registre OSC handlers
+<script src="shell-quote.js"></script> ← comillas para rutas que van al shell
 <script src="terminal.js"></script> ← 3º: bindTerminalShell() registra los OSC handlers que llaman OCOTE_PROMPT
 <script src="tab-manager.js"></script> ← 4º: crea el primer tab (ya con OCOTE_THEMES y OCOTE_PROMPT listos)
 ```
@@ -299,6 +301,7 @@ fn decode_lsof_escapes(s: &str) -> String {
 
 **Defense-in-depth contra XSS + path traversal.** Cualquier string que viene del shell (vía OSC 6731: `cwd`, `branch`, `time`) o del filesystem (nombres de archivo) se trata como no-confiable.
 
+- **Rutas hacia el shell**: siempre con `OCOTE_SHELL.cd()` o `quote()` (`shell-quote.js`), que ajustan las comillas a cada shell. Nunca armar `cd "${ruta}"` a mano: `$(...)` se ejecuta.
 - **Escapado en frontend**: `prompt.js` usa `esc()` para renderizar metadata del prompt. `explorer.js` usa `escapeHtml()`, `aliases.js` usa `esc()`, `searcher.js` usa `escHtml()`. Cualquier nuevo renderer que pinte strings del shell DEBE escapar.
 - **Validación de path en backend**: las funciones de `fs_explorer.rs` (`list_directory`, `read_text_file`, `read_file_base64`, `create_file`, `create_directory`, `delete_item`, `delete_item_recursive`, `count_dir_entries`, `rename_item`, `search_files`) validan que el `path` recibido sea hijo del `cwd` del shell activo (`ShellState.cwd: Mutex<Option<PathBuf>>` por `shellId` en `pty.rs`). El cwd del shell es la ÚNICA fuente de verdad — el frontend nunca lo setea directamente, solo el shell vía OSC 6731.
 - **Backend acepta `shell_id: Option<String>`**: si el frontend aún no pasó el id (caso edge al inicio, antes del primer OSC 6731), el backend hace fallback a `home_dir()`. Es seguro porque el frontend solo lee `window.ocoteActiveShellId`.

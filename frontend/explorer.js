@@ -4,11 +4,6 @@
 // NOTA: Usamos window.__TAURI__.invoke directamente porque terminal.js ya declaró `const { invoke }`
 // y los scripts en el scope global no permiten redeclarar `const`.
 
-// ── Helpers ────────────────────────────────────────────────────────────────
-// Escapa un path para usarlo como argumento en shell dentro de single quotes.
-// En single quotes todo es literal excepto ' — que se escapa como '\''
-function escShell(p) { return "'" + p.replace(/'/g, "'\\''") + "'"; }
-
 // ── Referencias DOM ───────────────────────────────────────────────────────
 const panel = document.getElementById('explorer-content');
 const explorerBreadcrumb = document.getElementById('explorer-breadcrumb');
@@ -408,8 +403,10 @@ async function handleBreadcrumbClick(e) {
         // del backend ANTES de notificar al explorador — loadDirectory se hace
         // una sola vez, por la cadena onShellCwdChanged.
         try {
+            const input = window.OCOTE_SHELL.cd(shellId, path);
+            if (!input) return;
             await window.__TAURI__.invoke('write_to_shell', { shellId, input: '\x15' });
-            await window.__TAURI__.invoke('write_to_shell', { shellId, input: `cd ${escShell(path)}\r` });
+            await window.__TAURI__.invoke('write_to_shell', { shellId, input });
             if (window.resetTerminalInput) window.resetTerminalInput();
         } catch (err) {
             console.error('[Explorer] Error al sincronizar breadcrumb:', err);
@@ -462,8 +459,10 @@ async function showBreadcrumbDropdown(btn, path) {
                 // terminal.js (set_shell_cwd → onShellCwdChanged) carga el
                 // directorio una vez que el backend ya tiene el nuevo cwd.
                 try {
+                    const input = window.OCOTE_SHELL.cd(shellId, dirPath);
+                    if (!input) return;
                     await window.__TAURI__.invoke('write_to_shell', { shellId, input: '\x15' });
-                    await window.__TAURI__.invoke('write_to_shell', { shellId, input: `cd "${dirPath}"\r` });
+                    await window.__TAURI__.invoke('write_to_shell', { shellId, input });
                     if (window.resetTerminalInput) window.resetTerminalInput();
                 } catch (err) {
                     console.error('[Explorer] Error al navegar desde dropdown:', err);
@@ -505,8 +504,10 @@ async function handleClick(e) {
     // dispara OSC 6731 → la chain en terminal.js actualiza el cwd del backend
     // ANTES de invocar onShellCwdChanged → loadDirectory.
     try {
+        const input = window.OCOTE_SHELL.cd(shellId, path);
+        if (!input) return;
         await window.__TAURI__.invoke('write_to_shell', { shellId, input: '\x15' });
-        await window.__TAURI__.invoke('write_to_shell', { shellId, input: `cd "${path}"\r` });
+        await window.__TAURI__.invoke('write_to_shell', { shellId, input });
         if (window.resetTerminalInput) {
             window.resetTerminalInput();
         }

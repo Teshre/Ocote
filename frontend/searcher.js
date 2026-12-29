@@ -222,7 +222,10 @@
       // Cmd+Enter: pegar la ruta en el terminal activo
       const shellId = window.ocoteActiveShellId;
       if (shellId) {
-        invoke('write_to_shell', { shellId, input: r.path }).catch(() => {});
+        // Una ruta simple se pega tal cual; las demás van entre comillas.
+        const shell = window.TAB_MANAGER?.getTab(shellId)?.shell;
+        const input = /^[\w./:-]+$/.test(r.path) ? r.path : window.OCOTE_SHELL.quote(r.path, shell);
+        if (input) invoke('write_to_shell', { shellId, input }).catch(() => {});
       }
       return;
     }
@@ -231,7 +234,8 @@
       // Navegar a la carpeta en el explorador y en el shell
       const shellId = window.ocoteActiveShellId;
       if (shellId) {
-        invoke('write_to_shell', { shellId, input: `\x15cd "${r.path}"\r` }).catch(() => {});
+        const input = window.OCOTE_SHELL.cd(shellId, r.path);
+        if (input) invoke('write_to_shell', { shellId, input: '\x15' + input }).catch(() => {});
       }
     } else {
       // Abrir en el preview de archivos
