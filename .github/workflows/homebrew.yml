@@ -1,0 +1,78 @@
+# homebrew.yml — Actualiza el cask de Teshre/homebrew-ocote.
+#
+# Corre al PUBLICAR el release (no al crear el borrador): hasta entonces el
+# enlace de descarga del .dmg no existe para los usuarios.
+#
+# Necesita el secret HOMEBREW_TAP_DEPLOY_KEY: la mitad privada de una deploy key
+# con permiso de escritura SOLO en Teshre/homebrew-ocote.
+#
+# Para repetirlo a mano: Actions → Homebrew → Run workflow, con el tag.
+name: Homebrew
+
+on:
+  release:
+    types: [released]   # publicado y estable; ignora borradores y prereleases
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Versión ya publicada (ej: v1.0.2)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew
+
+jobs:
+  cask:
+    name: Actualizar cask
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - name: Comprobar que existe la llave
+        env:
+          KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Falta el secret HOMEBREW_TAP_DEPLOY_KEY en Teshre/Ocote."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Teshre/homebrew-ocote
+          ref: main
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: tap
+
+      # Descarga pública, igual que la de los usuarios: un borrador da 404.
+      - name: Descargar el .dmg publicado
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/ocote.dmg" \
+            "https://github.com/Teshre/Ocote/releases/download/$TAG/Ocote_${TAG#v}_aarch64.dmg"
+
+      - name: Actualizar el cask
+        run: |
+          scripts/update-cask.sh "$TAG" "$RUNNER_TEMP/ocote.dmg" tap/Casks/ocote.rb
+          ruby -c tap/Casks/ocote.rb
+
+      - name: Publicar en homebrew-ocote
+        working-directory: tap
+        run: |
+          if git diff --quiet; then
+            # Ensayo: confirma que la llave puede escribir, sin cambiar nada.
+            git push --dry-run
+            echo "El cask ya estaba al día."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "Update ocote cask to $TAG"
+          git push

@@ -8,6 +8,7 @@
 #   1. git tag v0.6.0; git push origin v0.6.0
 #   2. Esperar ~25 min a que los tres builds terminen
 #   3. Ir a GitHub → Releases → publicar el borrador
+#   4. Al publicarlo, homebrew.yml actualiza el cask de Homebrew solo
 #
 # Artefactos generados:
 #   macOS   → Ocote_0.6.0_aarch64.dmg (Apple Silicon)
