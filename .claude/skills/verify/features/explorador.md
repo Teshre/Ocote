@@ -19,7 +19,5 @@ Comprueba `explorer`, `cwd` y `breadcrumb` en `snapshot`, y `writes` en `state` 
 
 ## Qué suele confundir
 - Prueba siempre `Café Divergente`: los espacios y acentos ya causaron varios errores.
-- El explorador puede tardar hasta un segundo en seguir un `cd`. Es un error conocido, con prueba `todo`.
 - Los nombres de archivo llegan al shell: revisa las comillas en `writes`.
 - El simulador no guarda archivos nuevos en disco. Los permisos y acentos reales se prueban en Rust (`fs_explorer.rs`).
-- La vista previa muestra el código de un solo color porque falta cargar su hoja de estilos. Es un error conocido, con prueba `todo`.
