@@ -682,3 +682,76 @@ pub fn delete_item_recursive(
             .map_err(|e| format!("Error al eliminar '{}': {}", path, e))
     }
 }
+
+// ── Tests ─────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod path_validation_tests {
+    use super::validate_path_in_root;
+    use std::fs;
+    use std::path::PathBuf;
+
+    // Carpeta temporal propia de cada test; se borra al salir (Drop).
+    struct TempRoot(PathBuf);
+
+    impl TempRoot {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("ocote-{}-{}", name, std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            // canonicalize: en macOS /tmp es un enlace a /private/tmp.
+            TempRoot(dir.canonicalize().unwrap())
+        }
+    }
+
+    impl Drop for TempRoot {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    // v0.5.5 y v0.5.9: "Café" puede llegar como `é` (NFC) y estar en disco como
+    // `e` + acento combinante (NFD), o al revés. Las dos formas deben abrir.
+    #[test]
+    fn acepta_acentos_en_cualquier_forma_unicode() {
+        let nfc = "Caf\u{00e9} Divergente";
+        let nfd = "Cafe\u{0301} Divergente";
+        for (on_disk, requested) in [(nfc, nfd), (nfd, nfc), (nfc, nfc), (nfd, nfd)] {
+            let root = TempRoot::new("acentos");
+            fs::create_dir(root.0.join(on_disk)).unwrap();
+            let result = validate_path_in_root(&root.0.join(requested), &root.0);
+            assert!(result.is_ok(), "en disco {:?}, pedido {:?}: {:?}", on_disk, requested, result);
+            assert!(result.unwrap().is_dir());
+        }
+    }
+
+    #[test]
+    fn acepta_un_archivo_nuevo_en_carpeta_con_acentos() {
+        let root = TempRoot::new("nuevo");
+        fs::create_dir(root.0.join("Cafe\u{0301}")).unwrap();
+        let new_file = root.0.join("Caf\u{00e9}").join("nota.md");
+        assert!(validate_path_in_root(&new_file, &root.0).is_ok());
+    }
+
+    #[test]
+    fn rechaza_rutas_fuera_del_directorio() {
+        let base = TempRoot::new("fuera");
+        let root = base.0.join("proyecto");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(base.0.join("proyecto-privado")).unwrap();
+        for outside in ["..", "../proyecto-privado", "../nuevo.txt"] {
+            assert!(validate_path_in_root(&root.join(outside), &root).is_err(), "{}", outside);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rechaza_un_enlace_que_sale_del_directorio() {
+        let base = TempRoot::new("enlace");
+        let root = base.0.join("proyecto");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(base.0.join("secreto")).unwrap();
+        std::os::unix::fs::symlink(base.0.join("secreto"), root.join("atajo")).unwrap();
+        assert!(validate_path_in_root(&root.join("atajo"), &root).is_err());
+    }
+}

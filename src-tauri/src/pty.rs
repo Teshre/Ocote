@@ -554,7 +554,8 @@ pub fn get_shell_cwd(
 /// Ejemplo: "Caf\xc3\xa9 Divergente" (18 chars ASCII) → "Café Divergente".
 /// Los pares \xNN se acumulan como bytes y se reinterpretan como UTF-8 al
 /// final (un é son DOS bytes escapados: \xc3\xa9).
-#[cfg(target_os = "macos")]
+// `test` permite probarla también en Linux (CI); en la app solo la usa macOS.
+#[cfg(any(test, target_os = "macos"))]
 fn decode_lsof_escapes(s: &str) -> String {
     if !s.contains('\\') {
         return s.to_string();
@@ -581,7 +582,7 @@ fn decode_lsof_escapes(s: &str) -> String {
     String::from_utf8_lossy(&out).to_string()
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod lsof_escape_tests {
     use super::decode_lsof_escapes;
 

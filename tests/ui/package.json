@@ -1,0 +1,12 @@
+{
+  "name": "ocote-ui-tests",
+  "private": true,
+  "type": "module",
+  "description": "Pruebas de la interfaz de Ocote. Separado del package.json raíz para no tocar el build de Tauri.",
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
