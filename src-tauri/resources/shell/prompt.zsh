@@ -87,6 +87,7 @@ _ocote_emit_osc() {
 
 _ocote_precmd() {
   local ec=$?
+  typeset -g _OCOTE_EC=$ec
   vcs_info
   _ocote_build_git
   typeset -g _OCOTE_PATH_SHORT="$(_ocote_path_short)"
@@ -96,6 +97,29 @@ _ocote_precmd() {
 _ocote_preexec() { printf '\033]133;B\007'; }
 add-zsh-hook precmd  _ocote_precmd
 add-zsh-hook preexec _ocote_preexec
+
+# ── Carpeta abierta en el panel lateral ───────────────────────────────────
+# Ocote escribe la ruta en $OCOTE_CD_FILE y envía esta secuencia, que ninguna
+# tecla produce. El widget entra a la carpeta y redibuja el prompt en su lugar:
+# sin línea nueva, sin historial y conservando lo que estuvieras escribiendo.
+# No emite 133 D porque no terminó ningún comando.
+_ocote_cd() {
+  local dir
+  IFS= read -r dir < "$OCOTE_CD_FILE" 2>/dev/null
+  [[ -n "$dir" ]] && builtin cd -- "$dir" >/dev/null 2>&1
+  vcs_info
+  _ocote_build_git
+  typeset -g _OCOTE_PATH_SHORT="$(_ocote_path_short)"
+  _ocote_emit_osc "${_OCOTE_EC:-0}"
+  zle reset-prompt
+}
+if [[ -n "$OCOTE_CD_FILE" ]]; then
+  zle -N _ocote_cd
+  for _ocote_map in emacs viins vicmd; do
+    bindkey -M $_ocote_map '^[[6731~' _ocote_cd
+  done
+  unset _ocote_map
+fi
 
 # ── Chevron dinámico (rojo si el último comando falló) ───────────────────
 _ARR='%(?:'"${_ACC}❯${_R}"':'"${_RED}❯${_R}"') '
@@ -112,8 +136,8 @@ _ARR='%(?:'"${_ACC}❯${_R}"':'"${_RED}❯${_R}"') '
 case "$OCOTE_PROMPT_PRESET" in
 
   minimal)
-    # ANSI puro — sin overlay HTML.
-    PROMPT="${_MUT}%~${_R}\${_OCOTE_GIT} ${_MUT}· \${_OCOTE_TIME}${_R}"$'\n'"${_ARR}"
+    # ANSI puro — sin overlay HTML. 133 A solo avisa que el prompt está listo.
+    PROMPT="${_MUT}%~${_R}\${_OCOTE_GIT} ${_MUT}· \${_OCOTE_TIME}${_R}"$'\n'"${_ARR}"$'%{\033]133;A\007%}'
     ;;
 
   pill)

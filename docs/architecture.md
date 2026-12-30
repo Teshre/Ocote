@@ -219,13 +219,17 @@ filesystem (nombres de archivo) se trata como no-confiable. Dos capas de defensa
 (`list_directory`, `read_text_file`, `read_file_base64`, `create_file`,
 `create_directory`, `delete_item`, `delete_item_recursive`,
 `count_dir_entries`, `rename_item`, `search_files`) reciben `shell_id` y
-validan que su `path` sea hijo del `cwd` del shell activo (canonicalize +
-`starts_with`).
+validan que su `path` sea hijo del `cwd` del shell activo o de la carpeta abierta
+en el panel lateral (canonicalize + `starts_with`).
 
 El `cwd` del shell vive en `pty.rs` como `ShellState.cwd: Mutex<Option<PathBuf>>`
 por `shellId`. La única forma de setearlo es a través del comando
 `set_shell_cwd`, llamado desde el handler OSC 6731 con el JSON que el
 shell emite en cada prompt. El frontend NUNCA lo setea directamente.
+
+El panel puede mostrar una carpeta distinta a la del shell (por ejemplo, con un
+programa corriendo). `explorer.js` registra la carpeta que va
+a mostrar con `set_explorer_dir` (`ShellState.explorer_dir`) ANTES de listarla.
 
 `check_path_for_shell` en `fs_explorer.rs`:
 ```rust
@@ -236,7 +240,8 @@ fn check_path_for_shell(path: &str, shell_id: Option<&str>) -> Result<PathBuf, S
         .and_then(|id| pty::get_shell_cwd(id))
         .or_else(home_dir)
         .ok_or("No se pudo determinar el directorio permitido")?;
-    if !canonical.starts_with(&cwd) {
+    let explorer_dir = shell_id.and_then(|id| pty::get_explorer_dir(id));
+    if !canonical.starts_with(&cwd) && !explorer_dir.is_some_and(|d| canonical.starts_with(d)) {
         return Err(format!("Operación fuera del directorio permitido: '{}' no está dentro de '{}'",
             canonical.display(), cwd.display()));
     }

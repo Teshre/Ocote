@@ -116,7 +116,7 @@
   }
 
   async function doSearch(query) {
-    const base = window.ocoteCwd || '';
+    const base = window.ocoteExplorerPath || window.ocoteCwd || '';
     if (!base) { renderEmpty(); return; }
 
     try {

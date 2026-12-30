@@ -3,7 +3,9 @@
 
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -39,7 +41,62 @@ function serveFrontend() {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-export async function openOcote({ onboarding = false, storage = {} } = {}) {
+// Shells reales con los hooks de resources/shell/, conectados a la terminal de la
+// página. Repite lo que hace pty.rs: variables, argumentos y secuencia de cd_shell.
+const shellDir = path.join(repoRoot, 'src-tauri/resources/shell');
+const CD_KEYS = '\x1b[6731~';
+const REAL_SHELLS = {
+  zsh: { args: ['-i'], keys: CD_KEYS },
+  bash: { args: ['--rcfile', path.join(shellDir, 'bash-hook.bash'), '-i'], keys: CD_KEYS },
+  fish: { args: ['-C', `source '${shellDir}/prompt.fish'`], keys: CD_KEYS },
+  pwsh: { args: ['-NoExit', '-Command', `. '${shellDir}/prompt.ps1'`], keys: '\x1b[24;2~' },
+};
+
+async function connectRealShell(page, id) {
+  // Mismas carpetas que el árbol simulado: el panel es simulado, el shell no.
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ocote-home-')));
+  for (const dir of ['Café Divergente', 'proyecto/src']) fs.mkdirSync(path.join(home, dir), { recursive: true });
+  const { args, keys } = REAL_SHELLS[id];
+  const running = new Map();
+  await page.exposeFunction('__startShell', (shellId, rows, cols, preset) => {
+    const cdFile = path.join(home, `.cd-${shellId}`);
+    const child = spawn('python3', [path.join(here, 'pty-bridge.py'), rows, cols, id, ...args], {
+      cwd: home,
+      env: {
+        PATH: process.env.PATH, HOME: home, TERM: 'xterm-256color', LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8',
+        ZDOTDIR: shellDir, _OCOTE_ZDOTDIR: home, OCOTE_PROMPT_HOOK: path.join(shellDir, 'prompt.zsh'),
+        OCOTE_ZSH_HL: path.join(shellDir, '../zsh-syntax-highlighting/zsh-syntax-highlighting.zsh'),
+        OCOTE_ZSH_AUTOSUGGEST: path.join(shellDir, '../zsh-autosuggestions/zsh-autosuggestions.zsh'),
+        OCOTE_PROMPT_PRESET: preset, OCOTE_CD_FILE: cdFile, POWERSHELL_UPDATECHECK: 'Off',
+        // El zshrc de Ubuntu corre compinit, que se detiene a preguntar si hay carpetas con permisos abiertos.
+        skip_global_compinit: '1',
+      },
+    });
+    child.stdin.on('error', () => {});   // el shell pudo cerrarse antes
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (data) => page.evaluate(([s, d]) => window.__mock.out(s, d), [shellId, data]).catch(() => {}));
+    running.set(shellId, { child, cdFile });
+  });
+  await page.exposeFunction('__writeShell', (shellId, input) => { running.get(shellId).child.stdin.write(input); });
+  await page.exposeFunction('__cdShell', (shellId, dir) => {
+    const { child, cdFile } = running.get(shellId);
+    fs.writeFileSync(cdFile, `${dir.replace('/home/demo', home)}\n`);
+    child.stdin.write(keys);
+  });
+  await page.addInitScript(() => {
+    window.__realShell = { start: window.__startShell, write: window.__writeShell, cd: window.__cdShell };
+  });
+  return async () => {
+    await Promise.all([...running.values()].map(({ child }) => new Promise((resolve) => {
+      child.on('exit', resolve);
+      child.stdin.end();
+    })));
+    fs.rmSync(home, { recursive: true, force: true });
+  };
+}
+
+// `shell` (zsh, bash, fish o pwsh) usa ese shell de verdad en lugar del simulado.
+export async function openOcote({ onboarding = false, storage = {}, shell = null } = {}) {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const server = await serveFrontend();
   const browser = await chromium.launch();
@@ -56,6 +113,7 @@ export async function openOcote({ onboarding = false, storage = {} } = {}) {
   await page.addInitScript((v) => {
     for (const [key, value] of Object.entries(v)) localStorage.setItem(key, value);
   }, values);
+  const stopShell = shell ? await connectRealShell(page, shell) : () => {};
   await page.addInitScript({ path: path.join(here, 'mock-backend.js') });
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
 
@@ -70,7 +128,7 @@ export async function openOcote({ onboarding = false, storage = {} } = {}) {
       const lines = pane?.term.buffer.active;
       return lines && lines.getLine(lines.baseY + lines.cursorY)?.translateToString().includes('❯')
         && document.querySelector('.explorer-item[data-is-dir]');
-    }, null, { timeout: 10000 }),
+    }, null, { timeout: shell ? 20000 : 10000 }),
 
     async run(command) {
       await page.evaluate(() => window.TAB_MANAGER.getTab(window.ocoteActiveShellId).term.focus());
@@ -111,6 +169,7 @@ export async function openOcote({ onboarding = false, storage = {} } = {}) {
 
     async close() {
       await browser.close();
+      await stopShell();
       await new Promise((resolve) => server.close(resolve));
     },
   };
@@ -118,8 +177,9 @@ export async function openOcote({ onboarding = false, storage = {} } = {}) {
   try {
     await ui.ready();
   } catch (cause) {
+    const { terminal } = await ui.snapshot().catch(() => ({}));
     await ui.close();
-    throw new Error(`Ocote no llegó a mostrar el prompt. Errores de la página: ${JSON.stringify(errors)}`, { cause });
+    throw new Error(`Ocote no llegó a mostrar el prompt. Errores de la página: ${JSON.stringify(errors)}. Terminal: ${JSON.stringify(terminal)}`, { cause });
   }
   return ui;
 }

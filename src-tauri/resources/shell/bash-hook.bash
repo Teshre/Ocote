@@ -71,29 +71,59 @@ _ocote_arrow() {
 # OSC 133 A NO va aquí — va al FINAL de PS1 (después del ❯), igual que en zsh,
 # para que el cursor esté en la fila del ❯ cuando el frontend posiciona el overlay.
 _ocote_precmd() {
-  _ocote_last_ec=$?
-  local cwd="${PWD/#$HOME/~}"
+  local ec=$?
+  # Tras _ocote_cd no terminó ningún comando: conservar el exit code y omitir 133 D.
+  local silent=$_ocote_silent
+  _ocote_silent=
+  [ -z "$silent" ] && _ocote_last_ec=$ec
+  # Sin ${PWD/#$HOME/~}: bash 4+ vuelve a expandir ese ~ a la ruta completa.
+  local cwd="$PWD"
+  case "$cwd/" in "$HOME"/*) cwd="~${cwd#"$HOME"}" ;; esac
   local branch="" dirty=0
   if git rev-parse --is-inside-work-tree &>/dev/null 2>&1; then
     branch=$(git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)
     dirty=$(git status --porcelain 2>/dev/null | grep -c . | tr -d ' ')
   fi
-  printf '\033]133;D;%d\007' "$_ocote_last_ec"
+  [ -z "$silent" ] && printf '\033]133;D;%d\007' "$_ocote_last_ec"
   printf '\033]6731;prompt;{"cwd":"%s","branch":"%s","dirty":%d,"time":"%s","exit":%d}\007' \
     "$cwd" "$branch" "${dirty:-0}" "$(date +%H:%M)" "$_ocote_last_ec"
 }
 PROMPT_COMMAND='_ocote_precmd'
 
+# ── Carpeta abierta en el panel lateral ──────────────────────────────────────
+# Ocote escribe la ruta en $OCOTE_CD_FILE y envía una secuencia que ninguna tecla
+# produce. bash no sabe redibujar un prompt de dos líneas, así que la secuencia
+# ejecuta _ocote_cd como comando y este borra su propio rastro: las dos líneas
+# del prompt anterior y su entrada en el historial.
+_ocote_cd() {
+  local dir last
+  IFS= read -r dir < "$OCOTE_CD_FILE" 2>/dev/null
+  [ -n "$dir" ] && builtin cd -- "$dir" >/dev/null 2>&1
+  last=$(HISTTIMEFORMAT= history 1)
+  case "$last" in
+    *" _ocote_cd") read -r last _ <<< "$last"; history -d "$last" ;;
+  esac
+  _ocote_silent=1
+  printf '\033[2A\r\033[J'
+}
+if [ -n "$OCOTE_CD_FILE" ]; then
+  for _ocote_map in emacs-standard vi-insert; do
+    bind -m "$_ocote_map" '"\e[6731~": "\C-e\C-u _ocote_cd\C-m"' 2>/dev/null
+  done
+  unset _ocote_map
+fi
+
 # ── PS1 por preset (BASE ANSI — SIEMPRE visible; el overlay HTML va encima) ──
 # \w = ruta con ~ abreviado, \A = hora HH:MM.
 # OSC 133 A al final, envuelto en \[ \] (en la cadena PS1 directa sí funciona),
-# para overlays de pill/ribbon/rail/block. minimal NO lleva overlay.
+# para overlays de pill/ribbon/rail/block. minimal NO lleva overlay: ahí solo
+# avisa que el prompt está listo.
 _OC_OSC_A='\[\e]133;A\a\]'
 _OC_TIME="${_OC_MUT}· \\A${_OC_R}"
 
 case "$OCOTE_PROMPT_PRESET" in
   minimal)
-    PS1="${_OC_MUT}\w${_OC_R}\$(_ocote_git) ${_OC_TIME}\n\$(_ocote_arrow) "
+    PS1="${_OC_MUT}\w${_OC_R}\$(_ocote_git) ${_OC_TIME}\n\$(_ocote_arrow) ${_OC_OSC_A}"
     ;;
   ribbon)
     PS1="\[\e[4m\]${_OC_ACC}\w${_OC_R}\[\e[24m\]\$(_ocote_git) ${_OC_TIME}\n\$(_ocote_arrow) ${_OC_OSC_A}"

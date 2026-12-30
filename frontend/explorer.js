@@ -9,8 +9,7 @@ const panel = document.getElementById('explorer-content');
 const explorerBreadcrumb = document.getElementById('explorer-breadcrumb');
 
 // ── Estado ────────────────────────────────────────────────────────────────
-let currentPath = '';
-let lastSyncedPath = '';
+let currentPath = '';   // carpeta que muestra el panel (puede no ser la de la terminal)
 let homePath = '';
 let syncInterval = null;
 
@@ -41,7 +40,7 @@ async function initExplorer() {
         currentPath = await window.__TAURI__.invoke('get_home_directory');
         homePath = currentPath;
         console.log('[Explorer] Home:', currentPath);
-        lastSyncedPath = currentPath;
+        window.ocoteCwd = currentPath;
         
         await loadDirectory(currentPath);
         
@@ -53,72 +52,170 @@ async function initExplorer() {
     }
 }
 
-// ── Sincronización terminal → explorador ────────────────────────────────
-// Cada 2 segundos lee el CWD real del proceso shell y actualiza el explorador
-// si el usuario hizo cd manualmente en la terminal.
+// ── Dos carpetas: la de la terminal y la del panel ────────────────────────
+// Abrir una carpeta en el panel lleva la terminal ahí sin escribir un `cd`: el
+// hook del shell cambia de carpeta y redibuja el prompt en su lugar (cd_shell).
+// Si hay un programa corriendo, la terminal se queda donde está. Por eso cada
+// shell tiene su cwd (window.ocoteCwd es el del shell activo) y, aparte, la
+// carpeta abierta en el panel. Cuando la terminal cambia de carpeta, el panel
+// la sigue.
+
+const _shellCwds = new Map();  // shellId → último cwd conocido del shell
+const _browsed = new Map();    // shellId → carpeta abierta en el panel, si es otra
+const _pendingCd = new Map();  // shellId → { path, sent, arrived }: ver cdSilently
+const PENDING_CD_MS = 2000;
 
 // Shells que ya emitieron OSC 6731 (cwd autoritativo). Para ellos NO usamos el
 // polling de get_shell_cwd, porque ese lee el cwd del PROCESO a nivel OS — que
 // en PowerShell NO cambia con Set-Location (PS mantiene su ubicación interna).
-// El polling revertiría el sync correcto del OSC. Queda solo como fallback para
-// passthrough (shells sin integración OSC).
-// shellId → último cwd reportado, para no perderlo si la pestaña está de fondo.
-const _oscCwds = new Map();
+// El polling queda solo para passthrough (shells sin integración OSC).
+const _oscShells = new Set();
+
+function reportShellCwd(shellId, path) {
+    // Todo shell arranca en home: su primer prompt ahí no cuenta como moverse.
+    const moved = path !== (_shellCwds.get(shellId) ?? homePath);
+    _shellCwds.set(shellId, path);
+    const pending = _pendingCd.get(shellId);
+    if (pending?.path === path) pending.arrived = true;
+    // Con clics rápidos el shell reporta carpetas por las que solo va de paso:
+    // el panel ya muestra la última y no debe regresar.
+    if (moved && (!pending || pending.path === path)) _browsed.delete(shellId);
+    settleSilentCd(shellId);
+    if (shellId !== window.ocoteActiveShellId) return;
+
+    window.ocoteCwd = path;
+    if (moved) window.TAB_MANAGER?.updateTabName(shellId, path);
+
+    const target = _browsed.get(shellId) ?? path;
+    if (target !== currentPath) {
+        loadDirectory(target, { instant: true });
+    } else {
+        // Mismo directorio pero el shell terminó un comando (OSC 6731 se emite
+        // tras cada prompt). Refrescar git status por si fue git add/commit/etc.
+        loadGitStatus(currentPath);
+        updateCdHereButton();
+    }
+}
+
+// Abrir una carpeta en el panel y llevar la terminal ahí.
+function browseTo(path) {
+    const shellId = window.ocoteActiveShellId;
+    if (shellId) {
+        if (path === _shellCwds.get(shellId)) _browsed.delete(shellId);
+        else _browsed.set(shellId, path);
+        cdSilently(shellId, path);
+    }
+    return loadDirectory(path);
+}
+
+// El shell espera teclas en su prompt: ni programa en primer plano ni arrancando.
+function isAtPrompt(shellId) {
+    const term = window.TAB_MANAGER?.getTab(shellId)?.term;
+    return !!term && !!term._ocotePromptReady && !term._ocoteCmdRunning
+        && term.buffer.active.type !== 'alternate';
+}
+
+// Llevar el shell a una carpeta sin escribir un `cd`. Se envía una petición a la
+// vez: mientras el shell dibuja su prompt, lo que reciba aparecería como texto.
+// Los clics que lleguen entretanto solo actualizan `path`, y al quedar listo va a
+// la última. Devuelve false si el shell no puede hacerlo ahora.
+async function cdSilently(shellId, path) {
+    const inFlight = _pendingCd.get(shellId);
+    if (inFlight && !inFlight.ready) {
+        inFlight.path = path;
+        inFlight.arrived = false;
+        return true;
+    }
+    if (!isAtPrompt(shellId)) return false;
+    return sendSilentCd(shellId, path);
+}
+
+async function sendSilentCd(shellId, path) {
+    const request = { path, sent: path, arrived: false };
+    _pendingCd.set(shellId, request);
+    const forget = () => {
+        if (_pendingCd.get(shellId) !== request) return;
+        _pendingCd.delete(shellId);
+        updateCdHereButton();
+    };
+    // Si el shell no llega (sin permiso, carpeta borrada), dejar de esperarlo.
+    setTimeout(forget, PENDING_CD_MS);
+    let sent = false;
+    try {
+        sent = await window.__TAURI__.invoke('cd_shell', { shellId, path });
+    } catch (err) {
+        console.error('[Explorer] Error al cambiar la carpeta de la terminal:', err);
+    }
+    if (!sent) forget();
+    else if (shellId === window.ocoteActiveShellId) window.TAB_MANAGER.getTab(shellId)?.term.focus();
+    return sent;
+}
+
+// terminal.js avisa cuando el prompt terminó de dibujarse (OSC 133 A).
+window.onShellPromptReady = function (shellId) {
+    const pending = _pendingCd.get(shellId);
+    if (pending && pending.sent !== pending.path) {
+        sendSilentCd(shellId, pending.path);
+    } else if (pending) {
+        // El aviso del cwd (asíncrono) puede llegar justo después de este.
+        pending.ready = true;
+        settleSilentCd(shellId);
+    }
+    updateCdHereButton();
+};
+
+function settleSilentCd(shellId) {
+    const pending = _pendingCd.get(shellId);
+    if (pending?.ready && pending.arrived) _pendingCd.delete(shellId);
+}
+
+// Botón >_: llevar la terminal a la carpeta del panel cuando no la pudo seguir.
+// Un shell sin nuestro hook (passthrough) no sabe hacerlo en silencio.
+async function cdInTerminal(path) {
+    const shellId = window.ocoteActiveShellId;
+    if (!shellId || await cdSilently(shellId, path) || _oscShells.has(shellId)) return;
+    const input = window.OCOTE_SHELL.cd(shellId, path);
+    if (!input) return;
+    try {
+        await window.__TAURI__.invoke('write_to_shell', { shellId, input: '\x15' });
+        await window.__TAURI__.invoke('write_to_shell', { shellId, input });
+        if (window.resetTerminalInput) window.resetTerminalInput();
+        window.TAB_MANAGER?.getTab(shellId)?.term.focus();
+    } catch (err) {
+        console.error('[Explorer] Error al abrir la carpeta en la terminal:', err);
+    }
+}
 
 function startSyncPolling() {
     if (syncInterval) clearInterval(syncInterval);
 
     syncInterval = setInterval(async () => {
+        const shellId = window.ocoteActiveShellId;
+        if (!shellId || _oscShells.has(shellId)) return;
         try {
-            const activeShell = window.ocoteActiveShellId;
-            if (!activeShell) return;
-            // Si este shell emite OSC 6731, el OSC es la fuente de verdad — no pollear.
-            if (_oscCwds.has(activeShell)) return;
-            const cwd = await window.__TAURI__.invoke('get_shell_cwd', { shellId: activeShell });
-            if (cwd && cwd !== lastSyncedPath) {
-                console.log('[Explorer] Sync: terminal CWD changed to', cwd);
-                await loadDirectory(cwd);
-                // Actualizar nombre del tab con la carpeta actual
-                if (window.TAB_MANAGER) {
-                    window.TAB_MANAGER.updateTabName(activeShell, cwd);
-                }
-            }
+            const cwd = await window.__TAURI__.invoke('get_shell_cwd', { shellId });
+            if (cwd && cwd !== _shellCwds.get(shellId)) reportShellCwd(shellId, cwd);
         } catch (err) {
             // Silencioso: si no hay shell o lsof falla, no mostrar error
         }
     }, 1000);
 }
 
-// ── Sync autoritativo desde OSC 6731 ──────────────────────────────────────
 // terminal.js llama a esta función con el cwd REAL que el shell reporta tras
 // cada comando (con ~ abreviado). Es la fuente de verdad: funciona con cd
-// directo, tab-completion, historial, pushd/popd, symlinks — lo que sea, porque
-// es el PWD efectivo del proceso, no una adivinanza del texto tecleado.
-
+// directo, tab-completion, historial, pushd/popd, symlinks.
 window.onShellCwdChanged = function (cwdRaw, shellId) {
     if (!cwdRaw) return;
     // Sin home todavía no se puede expandir ~. initExplorer carga home enseguida.
     if (!homePath && cwdRaw.startsWith('~')) return;
-    // Expandir ~ → home (el shell envía la ruta abreviada)
     let path = cwdRaw;
     if (path === '~') {
         path = homePath;
     } else if (path.startsWith('~/')) {
         path = homePath + path.slice(1);
     }
-    // Este shell tiene integración OSC → el polling ya no lo toca.
-    _oscCwds.set(shellId, path);
-    if (shellId !== window.ocoteActiveShellId) return;
-    if (path && path !== currentPath) {
-        loadDirectory(path, { instant: true });
-        if (window.TAB_MANAGER && window.ocoteActiveShellId) {
-            window.TAB_MANAGER.updateTabName(window.ocoteActiveShellId, path);
-        }
-    } else if (path && path === currentPath) {
-        // Mismo directorio pero el shell terminó un comando (OSC 6731 se emite
-        // tras cada prompt). Refrescar git status por si fue git add/commit/etc.
-        loadGitStatus(path);
-    }
+    _oscShells.add(shellId);
+    reportShellCwd(shellId, path);
 };
 
 // ── Cargar directorio con cache ─────────────────────────────────────────
@@ -131,54 +228,42 @@ async function loadDirectory(path, options = {}) {
     if (path !== currentPath) currentGitStatus = {};
 
     currentPath = path;
-    lastSyncedPath = path;
-    // Exponer el CWD globalmente para que autocomplete.js pueda leer el contexto
-    window.ocoteCwd = path;
-    
+    // Ctrl+P busca en la carpeta que se ve en el panel.
+    window.ocoteExplorerPath = path;
+
+    // El backend solo permite operar dentro del cwd del shell o de la carpeta
+    // abierta en el panel: registrarla ANTES de listar.
+    const shellId = window.ocoteActiveShellId;
+    const registered = shellId
+        ? window.__TAURI__.invoke('set_explorer_dir', { shellId, path }).catch(() => {})
+        : null;
+
     // 1. Intentar cache (renderizado instantáneo)
     const cached = dirCache.get(path);
     if (cached && (Date.now() - cached.timestamp) < CACHE_TTL_MS) {
         renderEntries(cached.entries, path);
+        await registered;
         // Refrescar en background si no es instant
-        if (!instant) {
-            refreshDirectory(path);
-        }
+        if (!instant) refreshDirectory(path);
         return;
     }
-    
+
     // 2. Si no hay cache, mostrar loading y esperar
-    if (!instant || !cached) {
-        panel.innerHTML = '<div style="padding:12px;color:var(--text-dim);font-size:12px">Cargando...</div>';
-    }
-    
+    panel.innerHTML = '<div style="padding:12px;color:var(--text-dim);font-size:12px">Cargando...</div>';
+    await registered;
+
     try {
-        const entries = await window.__TAURI__.invoke('list_directory', {
-            path,
-            shellId: window.ocoteActiveShellId,
-        });
+        const entries = await window.__TAURI__.invoke('list_directory', { path, shellId });
         dirCache.set(path, { entries, timestamp: Date.now() });
+        // Si ya se abrió otra carpeta mientras esta cargaba, no pisarla.
+        if (currentPath !== path) return;
         renderEntries(entries, path);
         // Git status en paralelo (no bloquea el render de archivos).
         loadGitStatus(path);
     } catch (err) {
-        const msg = String(err);
-        // Si es race condition (el backend aún no actualizó el CWD), reintentar
-        // una vez tras 300ms.
-        if (msg.includes('fuera del directorio permitido')) {
-            try {
-                await new Promise(r => setTimeout(r, 300));
-                const entries = await window.__TAURI__.invoke('list_directory', {
-                    path,
-                    shellId: window.ocoteActiveShellId,
-                });
-                dirCache.set(path, { entries, timestamp: Date.now() });
-                renderEntries(entries, path);
-                loadGitStatus(path);
-                return;
-            } catch (_) {}
-        }
-        console.error('[Explorer] Error cargando directorio:', msg);
-        panel.innerHTML = `<div style="padding:12px;color:#e06c75;font-size:11px">${escapeHtml(msg)}</div>`;
+        console.error('[Explorer] Error cargando directorio:', String(err));
+        // Con barra y ruta, para poder salir de una carpeta sin permiso o borrada.
+        if (currentPath === path) renderEntries([], path, String(err));
     }
 }
 
@@ -251,30 +336,9 @@ const GIT_BADGE_TITLE = {
     deleted: 'Eliminado', renamed: 'Renombrado',
 };
 
-function resolveCdPath(target, basePath) {
-    target = target.trim();
-    if (!target || target === '~') {
-        // cd sin argumentos o cd ~ → home
-        return homePath || basePath;
-    }
-    if (target === '-') {
-        // cd - → no podemos rastrear el anterior, dejar que el polling lo maneje
-        return null;
-    }
-    if (target === '..') {
-        return getParentPath(basePath);
-    }
-    if (target.startsWith('/')) {
-        return target;
-    }
-    // Ruta relativa
-    const sep = basePath.endsWith('/') ? '' : '/';
-    return basePath + sep + target;
-}
-
 // ── Renderizar entradas ────────────────────────────────────────────────
 
-function renderEntries(entries, path) {
+function renderEntries(entries, path, error = null) {
     if (!panel) return;
     
     let html = '';
@@ -292,10 +356,12 @@ function renderEntries(entries, path) {
            </div>`
         : `<div class="explorer-up-spacer"></div>`;
 
+    const cdLabel = escapeHtml(window.I18N.get('explorer.openInTerminal'));
     html += `
         <div class="explorer-toolbar">
             ${upPart}
-            <button class="explorer-search-btn" title="Buscar archivo (Ctrl+P)" aria-label="Buscar archivo">
+            <button class="explorer-search-btn explorer-cd-btn" title="${cdLabel}" aria-label="${cdLabel}" hidden>${CTX_ICONS.terminal}</button>
+            <button class="explorer-search-btn" id="explorer-search-btn" title="Buscar archivo (Ctrl+P)" aria-label="Buscar archivo">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
                     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
@@ -322,7 +388,9 @@ function renderEntries(entries, path) {
         `;
     }
     
-    if (entries.length === 0) {
+    if (error) {
+        html += `<div style="padding:12px;color:#e06c75;font-size:11px">${escapeHtml(error)}</div>`;
+    } else if (entries.length === 0) {
         html += '<div style="padding:12px;color:var(--text-dim);font-size:12px">Vacío</div>';
     }
     
@@ -339,16 +407,29 @@ function renderEntries(entries, path) {
 
     // Botón de búsqueda de archivos en la barra de herramientas del explorador.
     // Se re-crea en cada render, por eso el listener se ata aquí.
-    panel.querySelector('.explorer-search-btn')?.addEventListener('click', (e) => {
+    panel.querySelector('#explorer-search-btn')?.addEventListener('click', (e) => {
         e.stopPropagation();
         window.openFileSearcher?.();
     });
+
+    panel.querySelector('.explorer-cd-btn').addEventListener('click', () => cdInTerminal(currentPath));
+    updateCdHereButton();
 
     // Aplicar badges de git status (si ya tenemos datos para este dir).
     applyGitBadges();
 
     // Actualizar breadcrumb inferior
     renderBreadcrumb(path);
+}
+
+// Solo aparece cuando la terminal se quedó en otra carpeta y puede moverse.
+function updateCdHereButton() {
+    const btn = panel?.querySelector('.explorer-cd-btn');
+    if (!btn) return;
+    const shellId = window.ocoteActiveShellId;
+    btn.hidden = currentPath === window.ocoteCwd
+        || _pendingCd.get(shellId)?.path === currentPath
+        || (_oscShells.has(shellId) && !isAtPrompt(shellId));
 }
 
 // ── Breadcrumb inferior ─────────────────────────────────────────────────
@@ -399,22 +480,7 @@ async function handleBreadcrumbClick(e) {
         // Mostrar dropdown con subcarpetas del directorio actual
         await showBreadcrumbDropdown(btn, path);
     } else {
-        const shellId = window.ocoteActiveShellId;
-        if (!shellId) return;
-        // NO llamar loadDirectory(path) antes del cd: la validación estricta del
-        // backend rechaza el path si el shell todavía no cambió de cwd. El cd
-        // dispara OSC 6731, que (con la chain en terminal.js) actualiza el cwd
-        // del backend ANTES de notificar al explorador — loadDirectory se hace
-        // una sola vez, por la cadena onShellCwdChanged.
-        try {
-            const input = window.OCOTE_SHELL.cd(shellId, path);
-            if (!input) return;
-            await window.__TAURI__.invoke('write_to_shell', { shellId, input: '\x15' });
-            await window.__TAURI__.invoke('write_to_shell', { shellId, input });
-            if (window.resetTerminalInput) window.resetTerminalInput();
-        } catch (err) {
-            console.error('[Explorer] Error al sincronizar breadcrumb:', err);
-        }
+        browseTo(path);
     }
 }
 
@@ -454,23 +520,10 @@ async function showBreadcrumbDropdown(btn, path) {
         document.body.appendChild(bcDropdownEl);
         
         bcDropdownEl.querySelectorAll('.explorer-bc-dropdown-item').forEach(item => {
-            item.addEventListener('click', async (e) => {
+            item.addEventListener('click', (e) => {
                 const dirPath = e.currentTarget.getAttribute('data-path');
-                const shellId = window.ocoteActiveShellId;
-                if (!shellId) return;
                 closeBreadcrumbDropdown();
-                // No loadDirectory aquí: el cd dispara OSC 6731 y la chain en
-                // terminal.js (set_shell_cwd → onShellCwdChanged) carga el
-                // directorio una vez que el backend ya tiene el nuevo cwd.
-                try {
-                    const input = window.OCOTE_SHELL.cd(shellId, dirPath);
-                    if (!input) return;
-                    await window.__TAURI__.invoke('write_to_shell', { shellId, input: '\x15' });
-                    await window.__TAURI__.invoke('write_to_shell', { shellId, input });
-                    if (window.resetTerminalInput) window.resetTerminalInput();
-                } catch (err) {
-                    console.error('[Explorer] Error al navegar desde dropdown:', err);
-                }
+                browseTo(dirPath);
             });
         });
     } catch (err) {
@@ -494,30 +547,19 @@ document.addEventListener('click', (e) => {
 
 // ── Click handler ────────────────────────────────────────────────────────
 
-async function handleClick(e) {
-    const item = e.currentTarget;
-    const path = item.getAttribute('data-path');
-    const isDir = item.getAttribute('data-is-dir') === 'true';
-    
-    if (!isDir) return;
+// Quien abre carpetas con doble clic, como en Finder, da el segundo clic cuando
+// la lista ya cambió: sin esto entraría a lo que haya quedado bajo el cursor.
+let openedInThisClickRun = false;
 
-    const shellId = window.ocoteActiveShellId;
-    if (!shellId) return;
-    // No loadDirectory aquí: con la validación estricta del backend, listar
-    // antes del cd falla porque el shell todavía no cambió de cwd. El cd
-    // dispara OSC 6731 → la chain en terminal.js actualiza el cwd del backend
-    // ANTES de invocar onShellCwdChanged → loadDirectory.
-    try {
-        const input = window.OCOTE_SHELL.cd(shellId, path);
-        if (!input) return;
-        await window.__TAURI__.invoke('write_to_shell', { shellId, input: '\x15' });
-        await window.__TAURI__.invoke('write_to_shell', { shellId, input });
-        if (window.resetTerminalInput) {
-            window.resetTerminalInput();
-        }
-    } catch (err) {
-        console.error('[Explorer] Error sincronizando con PTY:', err);
-    }
+function handleClick(e) {
+    const item = e.currentTarget;
+    if (e.detail <= 1) openedInThisClickRun = false;
+    if (item.getAttribute('data-is-dir') !== 'true') return;
+    // ".." siempre queda en el mismo lugar: clics rápidos suben varios niveles.
+    const isUp = item.classList.contains('explorer-up');
+    if (!isUp && openedInThisClickRun) return;
+    openedInThisClickRun = true;
+    browseTo(item.getAttribute('data-path'));
 }
 
 // ── Doble click handler (preview de archivos) ─────────────────────────────
@@ -527,7 +569,7 @@ function handleDoubleClick(e) {
     const path = item.getAttribute('data-path');
     const name = item.getAttribute('data-name');
     const isDir = item.getAttribute('data-is-dir') === 'true';
-    if (isDir) return;
+    if (isDir || openedInThisClickRun) return;
     if (window.openPreview) {
         window.openPreview(path, name);
     }
@@ -669,6 +711,7 @@ function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true } = {}
 
 // Iconos SVG Tabler (outline, stroke-width 1.5) — consistentes con el resto de la UI
 const CTX_ICONS = {
+    terminal:  `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7l5 5l-5 5"/><path d="M12 19h7"/></svg>`,
     preview:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0-4 0"/><path d="M21 12c-2.4 4-5.4 6-9 6c-3.6 0-6.6-2-9-6c2.4-4 5.4-6 9-6c3.6 0 6.6 2 9 6"/></svg>`,
     copyPath:  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>`,
     rename:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.828 2.828 0 1 0-4-4L4 16v4"/><path d="M13.5 6.5l4 4"/></svg>`,
@@ -1554,14 +1597,13 @@ window._explorerRefresh = function () {
 
 // Sincronizar explorador con el CWD del shell activo (llamado al cambiar de tab)
 window._syncExplorerToActiveShell = async function () {
-    const activeShell = window.ocoteActiveShellId;
-    if (!activeShell) return;
+    const shellId = window.ocoteActiveShellId;
+    if (!shellId) return;
     try {
-        const cwd = _oscCwds.get(activeShell)
-            ?? await window.__TAURI__.invoke('get_shell_cwd', { shellId: activeShell });
-        if (cwd && cwd !== currentPath) {
-            await loadDirectory(cwd);
-        }
+        const cwd = _oscShells.has(shellId)
+            ? _shellCwds.get(shellId)
+            : await window.__TAURI__.invoke('get_shell_cwd', { shellId });
+        if (cwd) reportShellCwd(shellId, cwd);
     } catch (err) {
         console.error('[Explorer] Error al sincronizar con shell activo:', err);
     }

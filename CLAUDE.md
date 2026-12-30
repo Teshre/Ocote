@@ -238,7 +238,7 @@ macOS espera el arte a 824×824 centrado en 1024 (margen 100px) o el ícono se v
 Cargado vía `pwsh -NoExit -Command ". '<hook>'"` (corre tras los `$PROFILE`). `function prompt` emite OSC 6731/133 D al inicio (Write-Host, side-effect) y OSC 133 A al final del string retornado. Exit code: capturar `$?`/`$LASTEXITCODE` en la PRIMERA línea de prompt. PSReadLine aporta autosuggestions (`PredictionSource History`) + highlighting nativos. fzf: handlers manuales de PSReadLine (no hay `fzf --powershell`). En Windows, `pty.rs` prefiere `pwsh.exe`, fallback `powershell.exe`. Probar en macOS: `SHELL=$(which pwsh) pnpm tauri dev`.
 
 **Sync explorador con PowerShell (gotcha):**
-PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su ubicación interna). Por eso el polling `get_shell_cwd` (que lee el cwd del proceso) revierte el sync. Solución: `explorer.js` marca shells que emiten OSC 6731 como `_oscCwds` y el polling los ignora (el OSC es autoritativo). El polling queda solo para passthrough.
+PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su ubicación interna). Por eso el polling `get_shell_cwd` (que lee el cwd del proceso) revierte el sync. Solución: `explorer.js` marca shells que emiten OSC 6731 en `_oscShells` y el polling los ignora (el OSC es autoritativo). El polling queda solo para passthrough.
 
 **Bundling de binarios por plataforma (Tauri v1):**
 Los binarios viven en `resources/bin/<plataforma>/`. El bundle NO los lista en `tauri.conf.json` (base); cada build los toma de `tauri.macos.conf.json` / `tauri.linux.conf.json` / `tauri.windows.conf.json`, que Tauri auto-mergea según el OS. GOTCHA: el merge REEMPLAZA arrays (no concatena), así que cada config de plataforma repite la lista COMPLETA de recursos (hooks, plugins, íconos) + solo sus binarios. Si agregas un recurso común nuevo, hay que añadirlo a los 3 configs de plataforma (o el base si no es por-plataforma). macOS incluye darwin-arm64 + darwin-x64 (para builds universales).
@@ -254,6 +254,14 @@ Los binarios viven en `resources/bin/<plataforma>/fzf` (darwin-arm64, darwin-x64
 
 **fzf bundleado:**
 El binario se llama `fzf-darwin-arm64` (etc.), NO `fzf`. Una función shell `fzf() { command "$OCOTE_FZF_BIN" "$@"; }` permite que la integración y el usuario lo llamen como `fzf`. `Ctrl+T` se desactiva (`bindkey -r "^T"`) porque Ocote lo usa para nueva pestaña. `macOptionIsMeta:true` en xterm.js es necesario para Option+C en macOS.
+
+**Abrir carpetas desde el panel sin escribir `cd` (`explorer.js` + `pty.rs::cd_shell` + hooks):**
+`browseTo` muestra la carpeta y llama `cd_shell`, que escribe la ruta en `$OCOTE_CD_FILE` y envía una secuencia que ninguna tecla produce (`ESC[6731~`; Shift+F12 en PowerShell). Cada hook la asocia a un widget que entra a la carpeta y redibuja el prompt en su lugar (zsh `reset-prompt`, fish `repaint`, PSReadLine `InvokePrompt`; bash ejecuta `_ocote_cd` y borra su rastro). El widget emite 6731 y 133 A, nunca 133 D: no terminó ningún comando.
+- Solo se envía con el shell en su prompt (`isAtPrompt`, y en Unix `cd_shell` revisa el proceso en primer plano). Si no, el panel navega solo y aparece el botón `>_` al terminar.
+- Una petición a la vez: lo que llega mientras el prompt se dibuja sale como texto.
+- `window.ocoteCwd` = cwd del shell activo; `window.ocoteExplorerPath` = carpeta del panel (base de Ctrl+P).
+- Passthrough no carga el hook: ahí la terminal no sigue al panel y el botón escribe el `cd`.
+- `tests/ui/silent-cd.test.mjs` lo prueba con los 4 shells reales.
 
 **Sync explorador (NO usar fast-path de adivinanza):**
 El explorador sincroniza desde `window.onShellCwdChanged(cwd)`, llamado por el handler OSC 6731 con el cwd REAL del shell (expande `~`). NO adivinar la ruta del `cd` tecleado — `currentCommandLine` solo captura teclas crudas y falla con tab-completion/historial.
@@ -302,7 +310,7 @@ fn decode_lsof_escapes(s: &str) -> String {
 
 - **Rutas hacia el shell**: siempre con `OCOTE_SHELL.cd()` o `quote()` (`shell-quote.js`), que ajustan las comillas a cada shell. Nunca armar `cd "${ruta}"` a mano: `$(...)` se ejecuta.
 - **Escapado en frontend**: `prompt.js` usa `esc()` para renderizar metadata del prompt. `explorer.js` usa `escapeHtml()`, `aliases.js` usa `esc()`, `searcher.js` usa `escHtml()`. Cualquier nuevo renderer que pinte strings del shell DEBE escapar.
-- **Validación de path en backend**: las funciones de `fs_explorer.rs` (`list_directory`, `read_text_file`, `read_file_base64`, `create_file`, `create_directory`, `delete_item`, `delete_item_recursive`, `count_dir_entries`, `rename_item`, `search_files`) validan que el `path` recibido sea hijo del `cwd` del shell activo (`ShellState.cwd: Mutex<Option<PathBuf>>` por `shellId` en `pty.rs`). El cwd del shell es la ÚNICA fuente de verdad — el frontend nunca lo setea directamente, solo el shell vía OSC 6731.
+- **Validación de path en backend**: las funciones de `fs_explorer.rs` (`list_directory`, `read_text_file`, `read_file_base64`, `create_file`, `create_directory`, `delete_item`, `delete_item_recursive`, `count_dir_entries`, `rename_item`, `search_files`) validan que el `path` recibido sea hijo del `cwd` del shell activo (`ShellState.cwd: Mutex<Option<PathBuf>>` por `shellId` en `pty.rs`) o de la carpeta abierta en el panel (`ShellState.explorer_dir`, que `loadDirectory` registra con `set_explorer_dir` ANTES de listar). El cwd lo reporta solo el shell vía OSC 6731.
 - **Backend acepta `shell_id: Option<String>`**: si el frontend aún no pasó el id (caso edge al inicio, antes del primer OSC 6731), el backend hace fallback a `home_dir()`. Es seguro porque el frontend solo lee `window.ocoteActiveShellId`.
 - **Race condition evitada**: el handler OSC 6731 en `terminal.js` encadena `invoke('set_shell_cwd').finally(() => onShellCwdChanged)` — el explorador SIEMPRE se sincroniza después de que el backend tiene el nuevo CWD. Si se cambia este orden, vuelve el bug `"Operación fuera del directorio permitido"` al hacer `cd ..`.
 - **CSP estricto** (`tauri.conf.json`): `default-src 'self'; img-src 'self' data: asset: https://asset.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:`. `'unsafe-inline'` se mantiene en styles porque el JS genera estilos dinámicos (preview, highlight.js).
@@ -395,7 +403,7 @@ Slider de opacidad del fondo (Settings → Apariencia), default 100% opaco → c
 - **`Cmd+Option+I`**: abre Web Inspector en dev. Necesario porque el menú contextual personalizado del explorador reemplazó el "Inspect" nativo del browser.
 
 ### Buscadores (dos, NO confundir)
-- **Buscar archivos (Ctrl+P)** (`searcher.js`): comando Rust `search_files(base, query)` → búsqueda recursiva (máx 6 niveles, 50 resultados), salta `node_modules/.git/target/dist/etc`. Orden: exacto → empieza-con → contiene. UI: modal con `window.ocoteCwd` como base. Enter abre preview (archivo) o `cd` (carpeta); Cmd+Enter pega la ruta. Botón lupa en la barra del explorador (junto al `..`).
+- **Buscar archivos (Ctrl+P)** (`searcher.js`): comando Rust `search_files(base, query)` → búsqueda recursiva (máx 6 niveles, 50 resultados), salta `node_modules/.git/target/dist/etc`. Orden: exacto → empieza-con → contiene. UI: modal con `window.ocoteExplorerPath` (carpeta del panel) como base. Enter abre preview (archivo) o `cd` (carpeta); Cmd+Enter pega la ruta. Botón lupa en la barra del explorador (junto al `..`).
 - **Buscar texto en terminal (Ctrl+F)** (`terminal-search.js`): usa `SearchAddon` de xterm.js (`frontend/lib/addon-search.js`, bundleado igual que addon-fit). Se carga por instancia en `createTerminalInstance` → expuesto en `{term, fitAddon, searchAddon}`. Barra flotante arriba-derecha. Enter/Shift+Enter navega. Botón lupa junto al `+`.
 - Ambos atajos se capturan en `capture:true` para interceptar antes que xterm.js. Ambos tienen botón visible (UX principiantes) + tooltip con el atajo (enseña al experto).
 

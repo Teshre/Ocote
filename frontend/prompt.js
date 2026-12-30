@@ -424,6 +424,16 @@ window.OCOTE_PROMPT = (() => {
       if (!map) { map = new Map(); _overlayMaps.set(term, map); }
 
       // El header se keyea por su MARKER (cada prompt tiene el suyo).
+      // Un prompt redibujado en su lugar (abrir una carpeta desde el panel)
+      // reemplaza al que estaba en esa misma línea.
+      for (const [marker, old] of map) {
+        if (marker !== infoMarker && marker.line === infoMarker.line) {
+          old.remove();
+          map.delete(marker);
+          marker.dispose?.();
+        }
+      }
+
       const bg = termBg();
       let el = map.get(infoMarker);
       if (!el) {

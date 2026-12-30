@@ -4,7 +4,8 @@
 // Imita solo lo que el frontend observa del backend real:
 //   - comandos de Tauri (invoke) sobre un sistema de archivos en memoria
 //   - un shell mínimo que emite las mismas secuencias OSC que prompt.zsh
-//   - la regla de seguridad de fs_explorer.rs: nada fuera del cwd del shell
+//   - la regla de seguridad de fs_explorer.rs: nada fuera del cwd del shell ni de la
+//     carpeta abierta en el panel
 //
 // NO es un shell real. Si una función depende del PTY, de zsh o de la ventana
 // nativa, esta simulación no la demuestra.
@@ -39,7 +40,7 @@
   let nextShell = 1;
 
   // Lo que las pruebas y la CLI consultan desde afuera.
-  const state = { calls: [], writes: [], rejected: [], unknown: [] };
+  const state = { calls: [], writes: [], silentCds: [], rejected: [], unknown: [] };
   // Historial con fechas y nada registrado por Ocote: el primer uso de quien ya
   // tenía EXTENDED_HISTORY. Las pruebas cambian lo que necesiten.
   state.stats = {
@@ -66,13 +67,23 @@
   const parentOf = (path) => path.slice(0, path.lastIndexOf('/'));
   const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
 
-  // Misma regla que validate_path_in_root en fs_explorer.rs.
+  // Misma regla que validate_path_in_roots en fs_explorer.rs.
   function guard(command, path, shellId) {
-    const root = shells.get(shellId)?.registeredCwd || HOME;
-    if (path === root || path.startsWith(root + '/')) return;
+    const sh = shells.get(shellId);
+    const root = sh?.registeredCwd || HOME;
+    if ([root, sh?.explorerDir].some((r) => r && (path === r || path.startsWith(r + '/')))) return;
     const error = `Operación fuera del directorio permitido: '${path}' no está dentro de '${root}'`;
     state.rejected.push({ command, path, root });
     throw error;
+  }
+
+  // Prompt redibujado en su lugar, como hacen los hooks al abrir una carpeta
+  // desde el panel: sin 133 D y conservando lo escrito.
+  function repaint(id) {
+    const sh = shells.get(id);
+    const cwd = sh.cwd.replace(HOME, '~');
+    const meta = JSON.stringify({ cwd, branch: sh.branch, dirty: 0, time: '12:00', exit: 0 });
+    out(id, `${ESC}]6731;prompt;${meta}${BEL}${ESC}[A\r${ESC}[J${cwd} ${sh.branch}\r\n❯ ${ESC}]133;A${BEL}${sh.line}`);
   }
 
   function prompt(id, exit = 0) {
@@ -159,10 +170,22 @@
       shells.set(id, { cwd: HOME, registeredCwd: null, line: '', branch: 'main', rows, cols, preset, shell });
       // El shell real tarda en pintar su primer prompt; el frontend necesita
       // ese margen para registrar el pane.
-      setTimeout(() => prompt(id), 100);
+      if (window.__realShell) window.__realShell.start(id, rows, cols, preset);
+      else setTimeout(() => prompt(id), 100);
       return id;
     },
-    write_to_shell: ({ shellId, input }) => { state.writes.push({ shellId, input }); type(shellId, input); },
+    cd_shell: ({ shellId, path }) => {
+      const sh = shells.get(shellId);
+      if (sh.tui || sh.noSilentCd) return false;
+      state.silentCds.push(path);
+      if (window.__realShell) window.__realShell.cd(shellId, path);
+      else setTimeout(() => { if (isDir(lookup(path))) sh.cwd = path; repaint(shellId); }, 50);
+      return true;
+    },
+    write_to_shell: ({ shellId, input }) => { state.writes.push({ shellId, input });
+      if (window.__realShell) window.__realShell.write(shellId, input);
+      else type(shellId, input);
+    },
     resize_pty: ({ shellId, rows, cols }) => { Object.assign(shells.get(shellId) || {}, { rows, cols }); },
     get_shell_cwd: ({ shellId }) => {
       if (!shells.has(shellId)) throw `Shell ${shellId} no encontrado`;
@@ -172,6 +195,10 @@
     set_shell_cwd: async ({ shellId, cwd }) => {
       await new Promise((r) => setTimeout(r, 30));
       if (shells.has(shellId)) shells.get(shellId).registeredCwd = cwd.replace(/^~/, HOME);
+    },
+    set_explorer_dir: async ({ shellId, path }) => {
+      await new Promise((r) => setTimeout(r, 30));
+      if (shells.has(shellId)) shells.get(shellId).explorerDir = path;
     },
     close_shell: ({ shellId }) => { shells.delete(shellId); },
     get_home_directory: () => HOME,
@@ -240,7 +267,9 @@
     state,
     out,
     prompt,
+    // El shell deja de aceptar carpetas en silencio, como con un programa corriendo.
+    blockCd: (id, blocked) => { shells.get(id).noSilentCd = blocked; },
     setBranch: (id, branch) => { shells.get(id).branch = branch; },
-    addDir: (name) => { tree[name] = {}; },
+    addDir: (name, content = {}) => { tree[name] = content; },
   };
 })();
