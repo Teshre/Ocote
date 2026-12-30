@@ -8,10 +8,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 ## [Sin publicar]
 
 ### Cambiado
-- **Navegar en el panel lateral ya no escribe `cd` en la terminal.** Los clics en carpetas, `..` y
-  la ruta superior solo cambian lo que muestra el panel, como en un explorador nativo. Para llevar
-  la terminal a esa carpeta: botón `>_` del panel o clic derecho → «Abrir en la terminal». Un `cd`
-  en la terminal sigue moviendo el panel.
+- **Abrir carpetas en el panel lateral ya no llena la terminal de `cd`.** La terminal sigue entrando
+  a la carpeta, pero el prompt se actualiza en su lugar: sin líneas nuevas, sin entradas en el
+  historial y, salvo en bash, sin perder lo que estuvieras escribiendo. Funciona en zsh, bash, fish
+  y PowerShell.
+- Si hay un programa corriendo, el clic solo navega en el panel y la terminal no recibe nada. Al
+  terminar aparece el botón `>_` para llevarla a esa carpeta. Con el prompt nativo (passthrough)
+  la terminal tampoco sigue al panel; ahí el botón escribe el `cd`.
+
+### Corregido
+- En bash 4 o posterior el prompt mostraba la ruta completa de la carpeta personal en vez de `~`.
 
 ## [1.0.2] — 2026-07-04 — Shell por pestaña + i18n de Settings
 

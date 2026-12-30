@@ -40,7 +40,7 @@
   let nextShell = 1;
 
   // Lo que las pruebas y la CLI consultan desde afuera.
-  const state = { calls: [], writes: [], rejected: [], unknown: [] };
+  const state = { calls: [], writes: [], silentCds: [], rejected: [], unknown: [] };
 
   const emit = (event, payload) =>
     (listeners[event] || []).forEach((cb) => cb({ event, payload }));
@@ -64,6 +64,15 @@
     const error = `Operación fuera del directorio permitido: '${path}' no está dentro de '${root}'`;
     state.rejected.push({ command, path, root });
     throw error;
+  }
+
+  // Prompt redibujado en su lugar, como hacen los hooks al abrir una carpeta
+  // desde el panel: sin 133 D y conservando lo escrito.
+  function repaint(id) {
+    const sh = shells.get(id);
+    const cwd = sh.cwd.replace(HOME, '~');
+    const meta = JSON.stringify({ cwd, branch: sh.branch, dirty: 0, time: '12:00', exit: 0 });
+    out(id, `${ESC}]6731;prompt;${meta}${BEL}${ESC}[A\r${ESC}[J${cwd} ${sh.branch}\r\n❯ ${ESC}]133;A${BEL}${sh.line}`);
   }
 
   function prompt(id, exit = 0) {
@@ -150,10 +159,22 @@
       shells.set(id, { cwd: HOME, registeredCwd: null, line: '', branch: 'main', rows, cols, preset, shell });
       // El shell real tarda en pintar su primer prompt; el frontend necesita
       // ese margen para registrar el pane.
-      setTimeout(() => prompt(id), 100);
+      if (window.__realShell) window.__realShell.start(id, rows, cols, preset);
+      else setTimeout(() => prompt(id), 100);
       return id;
     },
-    write_to_shell: ({ shellId, input }) => { state.writes.push({ shellId, input }); type(shellId, input); },
+    cd_shell: ({ shellId, path }) => {
+      const sh = shells.get(shellId);
+      if (sh.tui || sh.noSilentCd) return false;
+      state.silentCds.push(path);
+      if (window.__realShell) window.__realShell.cd(shellId, path);
+      else setTimeout(() => { if (isDir(lookup(path))) sh.cwd = path; repaint(shellId); }, 50);
+      return true;
+    },
+    write_to_shell: ({ shellId, input }) => { state.writes.push({ shellId, input });
+      if (window.__realShell) window.__realShell.write(shellId, input);
+      else type(shellId, input);
+    },
     resize_pty: ({ shellId, rows, cols }) => { Object.assign(shells.get(shellId) || {}, { rows, cols }); },
     get_shell_cwd: ({ shellId }) => {
       if (!shells.has(shellId)) throw `Shell ${shellId} no encontrado`;
@@ -234,6 +255,8 @@
     state,
     out,
     prompt,
+    // El shell deja de aceptar carpetas en silencio, como con un programa corriendo.
+    blockCd: (id, blocked) => { shells.get(id).noSilentCd = blocked; },
     setBranch: (id, branch) => { shells.get(id).branch = branch; },
     addDir: (name, content = {}) => { tree[name] = content; },
   };

@@ -205,6 +205,7 @@ fn main() {
             // PTY — múltiples shells
             pty::create_shell,
             pty::write_to_shell,
+            pty::cd_shell,
             pty::resize_pty,
             pty::get_shell_cwd,
             pty::set_shell_cwd,

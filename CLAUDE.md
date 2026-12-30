@@ -255,8 +255,13 @@ Los binarios viven en `resources/bin/<plataforma>/fzf` (darwin-arm64, darwin-x64
 **fzf bundleado:**
 El binario se llama `fzf-darwin-arm64` (etc.), NO `fzf`. Una función shell `fzf() { command "$OCOTE_FZF_BIN" "$@"; }` permite que la integración y el usuario lo llamen como `fzf`. `Ctrl+T` se desactiva (`bindkey -r "^T"`) porque Ocote lo usa para nueva pestaña. `macOptionIsMeta:true` en xterm.js es necesario para Option+C en macOS.
 
-**Panel y terminal tienen carpetas separadas (`explorer.js`):**
-Navegar en el panel (`browseTo`) NO escribe en el PTY. `window.ocoteCwd` = cwd del shell activo; `window.ocoteExplorerPath` = carpeta que muestra el panel (base de Ctrl+P). Solo `cdInTerminal` (botón `>_` y menú «Abrir en la terminal») envía un `cd`. Si el shell cambia de cwd, el panel lo sigue; si solo terminó un comando, el panel se queda donde estaba.
+**Abrir carpetas desde el panel sin escribir `cd` (`explorer.js` + `pty.rs::cd_shell` + hooks):**
+`browseTo` muestra la carpeta y llama `cd_shell`, que escribe la ruta en `$OCOTE_CD_FILE` y envía una secuencia que ninguna tecla produce (`ESC[6731~`; Shift+F12 en PowerShell). Cada hook la asocia a un widget que entra a la carpeta y redibuja el prompt en su lugar (zsh `reset-prompt`, fish `repaint`, PSReadLine `InvokePrompt`; bash ejecuta `_ocote_cd` y borra su rastro). El widget emite 6731 y 133 A, nunca 133 D: no terminó ningún comando.
+- Solo se envía con el shell en su prompt (`isAtPrompt`, y en Unix `cd_shell` revisa el proceso en primer plano). Si no, el panel navega solo y aparece el botón `>_` al terminar.
+- Una petición a la vez: lo que llega mientras el prompt se dibuja sale como texto.
+- `window.ocoteCwd` = cwd del shell activo; `window.ocoteExplorerPath` = carpeta del panel (base de Ctrl+P).
+- Passthrough no carga el hook: ahí la terminal no sigue al panel y el botón escribe el `cd`.
+- `tests/ui/silent-cd.test.mjs` lo prueba con los 4 shells reales.
 
 **Sync explorador (NO usar fast-path de adivinanza):**
 El explorador sincroniza desde `window.onShellCwdChanged(cwd)`, llamado por el handler OSC 6731 con el cwd REAL del shell (expande `~`). NO adivinar la ruta del `cd` tecleado — `currentCommandLine` solo captura teclas crudas y falla con tab-completion/historial.
@@ -398,7 +403,7 @@ Slider de opacidad del fondo (Settings → Apariencia), default 100% opaco → c
 - **`Cmd+Option+I`**: abre Web Inspector en dev. Necesario porque el menú contextual personalizado del explorador reemplazó el "Inspect" nativo del browser.
 
 ### Buscadores (dos, NO confundir)
-- **Buscar archivos (Ctrl+P)** (`searcher.js`): comando Rust `search_files(base, query)` → búsqueda recursiva (máx 6 niveles, 50 resultados), salta `node_modules/.git/target/dist/etc`. Orden: exacto → empieza-con → contiene. UI: modal con `window.ocoteCwd` como base. Enter abre preview (archivo) o `cd` (carpeta); Cmd+Enter pega la ruta. Botón lupa en la barra del explorador (junto al `..`).
+- **Buscar archivos (Ctrl+P)** (`searcher.js`): comando Rust `search_files(base, query)` → búsqueda recursiva (máx 6 niveles, 50 resultados), salta `node_modules/.git/target/dist/etc`. Orden: exacto → empieza-con → contiene. UI: modal con `window.ocoteExplorerPath` (carpeta del panel) como base. Enter abre preview (archivo) o `cd` (carpeta); Cmd+Enter pega la ruta. Botón lupa en la barra del explorador (junto al `..`).
 - **Buscar texto en terminal (Ctrl+F)** (`terminal-search.js`): usa `SearchAddon` de xterm.js (`frontend/lib/addon-search.js`, bundleado igual que addon-fit). Se carga por instancia en `createTerminalInstance` → expuesto en `{term, fitAddon, searchAddon}`. Barra flotante arriba-derecha. Enter/Shift+Enter navega. Botón lupa junto al `+`.
 - Ambos atajos se capturan en `capture:true` para interceptar antes que xterm.js. Ambos tienen botón visible (UX principiantes) + tooltip con el atajo (enseña al experto).
 

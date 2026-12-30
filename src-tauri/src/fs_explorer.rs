@@ -3,8 +3,8 @@
 // Lee el directorio actual y devuelve una lista de archivos/carpetas
 // para que el panel lateral del frontend los muestre.
 //
-// Navegar en el panel no escribe nada en el PTY: el frontend registra la
-// carpeta abierta con `set_explorer_dir` y luego la lista.
+// Al abrir una carpeta en el panel, el frontend la registra con
+// `set_explorer_dir`, la lista, y lleva el shell ahí con `pty::cd_shell`.
 //
 // FASE 2 — Semanas 17-19
 

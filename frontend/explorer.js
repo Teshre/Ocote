@@ -53,12 +53,17 @@ async function initExplorer() {
 }
 
 // ── Dos carpetas: la de la terminal y la del panel ────────────────────────
-// Navegar en el panel NO escribe nada en la terminal. Cada shell tiene su cwd
-// (window.ocoteCwd es el del shell activo) y, aparte, la carpeta que la persona
-// abrió en el panel. Cuando la terminal cambia de carpeta, el panel la sigue.
+// Abrir una carpeta en el panel lleva la terminal ahí sin escribir un `cd`: el
+// hook del shell cambia de carpeta y redibuja el prompt en su lugar (cd_shell).
+// Si hay un programa corriendo, la terminal se queda donde está. Por eso cada
+// shell tiene su cwd (window.ocoteCwd es el del shell activo) y, aparte, la
+// carpeta abierta en el panel. Cuando la terminal cambia de carpeta, el panel
+// la sigue.
 
 const _shellCwds = new Map();  // shellId → último cwd conocido del shell
 const _browsed = new Map();    // shellId → carpeta abierta en el panel, si es otra
+const _pendingCd = new Map();  // shellId → { path, sent, arrived }: ver cdSilently
+const PENDING_CD_MS = 2000;
 
 // Shells que ya emitieron OSC 6731 (cwd autoritativo). Para ellos NO usamos el
 // polling de get_shell_cwd, porque ese lee el cwd del PROCESO a nivel OS — que
@@ -70,7 +75,12 @@ function reportShellCwd(shellId, path) {
     // Todo shell arranca en home: su primer prompt ahí no cuenta como moverse.
     const moved = path !== (_shellCwds.get(shellId) ?? homePath);
     _shellCwds.set(shellId, path);
-    if (moved) _browsed.delete(shellId);
+    const pending = _pendingCd.get(shellId);
+    if (pending?.path === path) pending.arrived = true;
+    // Con clics rápidos el shell reporta carpetas por las que solo va de paso:
+    // el panel ya muestra la última y no debe regresar.
+    if (moved && (!pending || pending.path === path)) _browsed.delete(shellId);
+    settleSilentCd(shellId);
     if (shellId !== window.ocoteActiveShellId) return;
 
     window.ocoteCwd = path;
@@ -87,21 +97,83 @@ function reportShellCwd(shellId, path) {
     }
 }
 
-// Abrir una carpeta en el panel, sin tocar la terminal.
+// Abrir una carpeta en el panel y llevar la terminal ahí.
 function browseTo(path) {
     const shellId = window.ocoteActiveShellId;
     if (shellId) {
         if (path === _shellCwds.get(shellId)) _browsed.delete(shellId);
         else _browsed.set(shellId, path);
+        cdSilently(shellId, path);
     }
     return loadDirectory(path);
 }
 
-// Llevar la terminal a una carpeta. El panel la sigue cuando el shell reporta
-// su nuevo cwd (OSC 6731 → reportShellCwd).
+// El shell espera teclas en su prompt: ni programa en primer plano ni arrancando.
+function isAtPrompt(shellId) {
+    const term = window.TAB_MANAGER?.getTab(shellId)?.term;
+    return !!term && !!term._ocotePromptReady && !term._ocoteCmdRunning
+        && term.buffer.active.type !== 'alternate';
+}
+
+// Llevar el shell a una carpeta sin escribir un `cd`. Se envía una petición a la
+// vez: mientras el shell dibuja su prompt, lo que reciba aparecería como texto.
+// Los clics que lleguen entretanto solo actualizan `path`, y al quedar listo va a
+// la última. Devuelve false si el shell no puede hacerlo ahora.
+async function cdSilently(shellId, path) {
+    const inFlight = _pendingCd.get(shellId);
+    if (inFlight && !inFlight.ready) {
+        inFlight.path = path;
+        inFlight.arrived = false;
+        return true;
+    }
+    if (!isAtPrompt(shellId)) return false;
+    return sendSilentCd(shellId, path);
+}
+
+async function sendSilentCd(shellId, path) {
+    const request = { path, sent: path, arrived: false };
+    _pendingCd.set(shellId, request);
+    const forget = () => {
+        if (_pendingCd.get(shellId) !== request) return;
+        _pendingCd.delete(shellId);
+        updateCdHereButton();
+    };
+    // Si el shell no llega (sin permiso, carpeta borrada), dejar de esperarlo.
+    setTimeout(forget, PENDING_CD_MS);
+    let sent = false;
+    try {
+        sent = await window.__TAURI__.invoke('cd_shell', { shellId, path });
+    } catch (err) {
+        console.error('[Explorer] Error al cambiar la carpeta de la terminal:', err);
+    }
+    if (!sent) forget();
+    else if (shellId === window.ocoteActiveShellId) window.TAB_MANAGER.getTab(shellId)?.term.focus();
+    return sent;
+}
+
+// terminal.js avisa cuando el prompt terminó de dibujarse (OSC 133 A).
+window.onShellPromptReady = function (shellId) {
+    const pending = _pendingCd.get(shellId);
+    if (pending && pending.sent !== pending.path) {
+        sendSilentCd(shellId, pending.path);
+    } else if (pending) {
+        // El aviso del cwd (asíncrono) puede llegar justo después de este.
+        pending.ready = true;
+        settleSilentCd(shellId);
+    }
+    updateCdHereButton();
+};
+
+function settleSilentCd(shellId) {
+    const pending = _pendingCd.get(shellId);
+    if (pending?.ready && pending.arrived) _pendingCd.delete(shellId);
+}
+
+// Botón >_: llevar la terminal a la carpeta del panel cuando no la pudo seguir.
+// Un shell sin nuestro hook (passthrough) no sabe hacerlo en silencio.
 async function cdInTerminal(path) {
     const shellId = window.ocoteActiveShellId;
-    if (!shellId) return;
+    if (!shellId || await cdSilently(shellId, path) || _oscShells.has(shellId)) return;
     const input = window.OCOTE_SHELL.cd(shellId, path);
     if (!input) return;
     try {
@@ -350,10 +422,14 @@ function renderEntries(entries, path, error = null) {
     renderBreadcrumb(path);
 }
 
-// Solo aparece cuando el panel muestra una carpeta distinta a la de la terminal.
+// Solo aparece cuando la terminal se quedó en otra carpeta y puede moverse.
 function updateCdHereButton() {
     const btn = panel?.querySelector('.explorer-cd-btn');
-    if (btn) btn.hidden = currentPath === window.ocoteCwd;
+    if (!btn) return;
+    const shellId = window.ocoteActiveShellId;
+    btn.hidden = currentPath === window.ocoteCwd
+        || _pendingCd.get(shellId)?.path === currentPath
+        || (_oscShells.has(shellId) && !isAtPrompt(shellId));
 }
 
 // ── Breadcrumb inferior ─────────────────────────────────────────────────
@@ -701,8 +777,7 @@ function showContextMenu(x, y, target) {
         html += ctxItem('copy-path', CTX_ICONS.copyPath,  'Copiar ruta');
         html += '<div class="ctx-separator"></div>';
     } else if (target.path && target.isDir) {
-        // Carpeta: Abrir en la terminal + Copiar ruta
-        html += ctxItem('open-in-terminal', CTX_ICONS.terminal, escapeHtml(window.I18N.get('explorer.openInTerminal')));
+        // Carpeta: solo Copiar ruta
         html += ctxItem('copy-path', CTX_ICONS.copyPath, 'Copiar ruta');
         html += '<div class="ctx-separator"></div>';
     }
@@ -749,10 +824,6 @@ async function handleContextAction(action) {
             if (target.path && window.openPreview) {
                 window.openPreview(target.path, target.name);
             }
-            break;
-
-        case 'open-in-terminal':
-            cdInTerminal(target.path);
             break;
 
         case 'copy-path':

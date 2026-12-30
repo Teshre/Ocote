@@ -40,6 +40,11 @@ function prompt {
     $ok  = $?
     $lec = $LASTEXITCODE
     $ec  = if ($ok) { 0 } elseif ($lec) { $lec } else { 1 }
+    # Tras abrir una carpeta desde el panel no terminó ningún comando: conservar
+    # el exit code anterior y omitir 133 D.
+    $silent = $script:_ocoteSilent
+    $script:_ocoteSilent = $false
+    if ($silent) { $ec = $script:_ocoteEc } else { $script:_ocoteEc = $ec }
 
     $e   = $script:_ocoteE
     $bel = $script:_ocoteBEL
@@ -64,7 +69,7 @@ function prompt {
     # ── OSC: fin de comando (133 D) + metadata (6731) ────────────────────────
     # Se emiten como side-effect (Write-Host), NO forman parte del string del
     # prompt → no afectan el cálculo de ancho de PSReadLine.
-    $osc = "$e]133;D;$ec$bel"
+    $osc = if ($silent) { '' } else { "$e]133;D;$ec$bel" }
     $branchJson = if ($branch) { $branch } else { '' }
     $osc += "$e]6731;prompt;{`"cwd`":`"$cwd`",`"branch`":`"$branchJson`",`"dirty`":$dirty,`"time`":`"$now`",`"exit`":$ec}$bel"
     Write-Host -NoNewline $osc
@@ -87,16 +92,34 @@ function prompt {
         $line += " $grn$([char]0xE0A0) $branch$rst"          #  rama
         if ($dirty -gt 0) { $line += " $wrn+$dirty$rst" }
     }
-    $line += " $mut$([char]0x00B7) $now$rst`n"               # ·
+    # ESC[K: al redibujar en el mismo lugar, borra lo que sobre de una ruta más larga.
+    $line += " $mut$([char]0x00B7) $now$rst$e[K`n"               # ·
 
     # ── Chevron (rojo si falló) + OSC 133 A al final ─────────────────────────
     $chev = if ($ec -eq 0) { $acc } else { $red }
     $line += "$chev$([char]0x276F)$rst "                      # ❯
-    # OSC 133 A: posiciona el overlay. minimal no lleva overlay.
-    if ($_ocotePreset -ne 'minimal') {
-        $line += "$e]133;A$bel"
-    }
+    # OSC 133 A: avisa que el prompt está listo y posiciona el overlay (minimal no lleva).
+    $line += "$e]133;A$bel"
     return $line
+}
+
+# ── Carpeta abierta en el panel lateral ──────────────────────────────────────
+# Ocote escribe la ruta en $env:OCOTE_CD_FILE y envía Shift+F12 (PSReadLine solo
+# acepta teclas reales; en Linux y macOS .NET puede leerla como F24). Entra a la
+# carpeta y redibuja el prompt en su lugar.
+$script:_ocoteEc = 0
+$script:_ocoteSilent = $false
+if ($env:OCOTE_CD_FILE -and (Get-Command Set-PSReadLineKeyHandler -ErrorAction SilentlyContinue)) {
+    # El prompt tiene una línea de info encima del ❯: InvokePrompt debe subir una más.
+    Set-PSReadLineOption -ExtraPromptLineCount 1
+    foreach ($key in 'Shift+F12', 'F24') {
+        Set-PSReadLineKeyHandler -Key $key -ScriptBlock {
+            $dir = Get-Content -LiteralPath $env:OCOTE_CD_FILE -TotalCount 1 -Encoding utf8 -ErrorAction SilentlyContinue
+            if ($dir) { Set-Location -LiteralPath $dir -ErrorAction SilentlyContinue }
+            $script:_ocoteSilent = $true
+            [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
+        }
+    }
 }
 
 # ── fzf integration (PowerShell) ─────────────────────────────────────────────

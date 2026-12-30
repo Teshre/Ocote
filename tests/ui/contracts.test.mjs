@@ -43,6 +43,14 @@ test('todo texto usado en index.html existe', () => {
   assert.deepEqual(used.filter((key) => !(key in es)), []);
 });
 
+test('pty.rs y los hooks usan la misma secuencia para abrir una carpeta', () => {
+  const rust = read('src-tauri/src/pty.rs');
+  const hook = (file) => read(`src-tauri/resources/shell/${file}`);
+  assert.ok(rust.includes('"\\x1b[6731~"') && rust.includes('"\\x1b[24;2~"'));
+  for (const file of ['prompt.zsh', 'bash-hook.bash', 'prompt.fish']) assert.match(hook(file), /\[6731~/, file);
+  assert.match(hook('prompt.ps1'), /'Shift\+F12'/);
+});
+
 // Tauri REEMPLAZA la lista de recursos por plataforma, no la combina.
 test('cada plataforma incluye todos los recursos comunes, y existen', () => {
   const common = tauri('tauri.conf.json').tauri.bundle.resources;

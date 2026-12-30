@@ -43,7 +43,7 @@ Unlike modern terminals betting on cloud AI assistants, Ocote is **radically off
 
 ### 📁 Built-in file explorer
 - Side panel showing your current directory with per-type file icons.
-- **Browse without clutter:** clicking folders never types into your terminal. Send the terminal to a folder with one button; when you `cd`, the explorer follows.
+- **Two-way sync, no clutter:** click a folder and your terminal goes there without typing `cd` lines; `cd` in the terminal and the explorer follows.
 - Navigable breadcrumb with clickable segments.
 
 ### 🎨 A prompt with its own identity

@@ -227,7 +227,8 @@ por `shellId`. La única forma de setearlo es a través del comando
 `set_shell_cwd`, llamado desde el handler OSC 6731 con el JSON que el
 shell emite en cada prompt. El frontend NUNCA lo setea directamente.
 
-Navegar en el panel no mueve al shell. `explorer.js` registra la carpeta que va
+El panel puede mostrar una carpeta distinta a la del shell (por ejemplo, con un
+programa corriendo). `explorer.js` registra la carpeta que va
 a mostrar con `set_explorer_dir` (`ShellState.explorer_dir`) ANTES de listarla.
 
 `check_path_for_shell` en `fs_explorer.rs`:

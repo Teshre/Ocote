@@ -96,6 +96,17 @@ function bindTerminalShell(term, shellId) {
   // OSC 6731 — metadata del prompt: {cwd, branch, dirty, time, exit}.
   // Se guarda aquí y se consume en OSC 133 A para generar el overlay.
   let lastPromptMeta = null;
+
+  // term._ocotePromptReady: el shell ya lee teclas en su prompt (lo usa el panel
+  // lateral para cambiar de carpeta). Mientras lo dibuja, lo que reciba se vería
+  // como texto. PowerShell sigue consultando la posición del cursor un momento
+  // después de 133 A; de ahí la espera.
+  const PROMPT_SETTLE_MS = 80;
+  let readyTimer = null;
+  const promptNotReady = () => {
+    clearTimeout(readyTimer);
+    term._ocotePromptReady = false;
+  };
   // Markers del prompt anterior — usados en 133 D para delimitar el body.
   let lastChevronRow = null; // { infoMarker, chevMarker } — markers de xterm
 
@@ -104,6 +115,7 @@ function bindTerminalShell(term, shellId) {
     if (sep === -1 || data.slice(0, sep) !== 'prompt') return false;
     try {
       lastPromptMeta = JSON.parse(data.slice(sep + 1));
+      promptNotReady();
       // Copia propia: OSC 133 A pone lastPromptMeta en null antes de que
       // set_shell_cwd termine, y el explorador nunca recibía el aviso.
       const cwd = lastPromptMeta?.cwd;
@@ -147,6 +159,15 @@ function bindTerminalShell(term, shellId) {
     // (comando terminó) NO hay una app de primer plano corriendo.
     term._ocoteHas133 = true;
     if (data === 'A' || data[0] === 'D') term._ocoteCmdRunning = false;
+    // B (zsh): empieza un comando, también si vino del historial.
+    if (data === 'B') term._ocoteCmdRunning = true;
+    promptNotReady();
+    if (data === 'A') {
+      readyTimer = setTimeout(() => {
+        term._ocotePromptReady = true;
+        window.onShellPromptReady?.(shellId);
+      }, PROMPT_SETTLE_MS);
+    }
 
     if (data === 'A' && lastPromptMeta) {
       const meta = lastPromptMeta;

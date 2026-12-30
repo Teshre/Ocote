@@ -40,7 +40,12 @@ if contains -- "$OCOTE_PROMPT_PRESET" pill block minimal ribbon rail
 
         # ── OSC: fin de comando (133 D) + metadata del prompt (6731) ──────────
         # Para los body-overlays de block/rail y el sync del explorador.
-        printf '\e]133;D;%d\a' $ec
+        # Tras _ocote_cd no terminó ningún comando: sin 133 D.
+        if set -q _ocote_silent
+            set -e _ocote_silent
+        else
+            printf '\e]133;D;%d\a' $ec
+        end
         printf '\e]6731;prompt;{"cwd":"%s","branch":"%s","dirty":%d,"time":"%s","exit":%d}\a' \
             "$cwd" "$branch" $dirty "$now" $ec
 
@@ -75,15 +80,28 @@ if contains -- "$OCOTE_PROMPT_PRESET" pill block minimal ribbon rail
         set_color normal
 
         # ── OSC 133 A al FINAL (cursor en la fila del ❯) ────────────────────
-        # Posiciona los overlays. minimal NO lleva overlay → sin 133 A.
-        if test "$OCOTE_PROMPT_PRESET" != minimal
-            printf '\e]133;A\a'
-        end
+        # Avisa que el prompt está listo y posiciona los overlays (minimal no lleva).
+        printf '\e]133;A\a'
     end
 
     # fish redibuja el prompt en cada tecla; un fish_right_prompt vacío evita
     # que quede basura de un prompt previo del usuario.
     function fish_right_prompt
+    end
+
+    # ── Carpeta abierta en el panel lateral ──────────────────────────────────
+    # Ocote escribe la ruta en $OCOTE_CD_FILE y envía una secuencia que ninguna
+    # tecla produce. fish entra a la carpeta y redibuja el prompt en su lugar.
+    function _ocote_cd
+        read -l dir <$OCOTE_CD_FILE 2>/dev/null
+        test -n "$dir"; and builtin cd -- "$dir" >/dev/null 2>&1
+        set -g _ocote_silent 1
+        commandline -f repaint
+    end
+    if test -n "$OCOTE_CD_FILE"
+        for mode in default insert visual
+            bind -M $mode \e\[6731~ _ocote_cd
+        end
     end
 end
 

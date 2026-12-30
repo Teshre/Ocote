@@ -8,15 +8,16 @@ Panel izquierdo. `Control+b` lo oculta y lo muestra.
 
 ## Cómo manejarla
 ```bash
-ui click '.explorer-item[data-name="proyecto"]'   # abre la carpeta solo en el panel
-ui click '.explorer-cd-btn'                        # lleva la terminal a esa carpeta
+ui click '.explorer-item[data-name="proyecto"]'   # abre la carpeta y lleva la terminal ahí
 ui run 'cd ..'
 ui dblclick '.explorer-item[data-name="notas.md"]'  # vista previa
 ui click '#preview-close'
 ```
 Carpetas de prueba: `Café Divergente/menú.md`, `proyecto/` (con `src/main.rs`) y `notas.md`.
 
-Navegar en el panel no debe agregar nada a `writes` en `state`. En `snapshot`, `explorer` y `breadcrumb` son la carpeta del panel; `cwd` es la de la terminal. El botón solo se ve cuando son distintas.
+Abrir una carpeta la agrega a `silentCds` en `state`, nunca a `writes`, y no deja líneas nuevas en `terminal`. En `snapshot`, `explorer` y `breadcrumb` son la carpeta del panel; `cwd` es la de la terminal. Si hay un programa corriendo (`ui run tui`) la terminal no se mueve y el botón `.explorer-cd-btn` aparece al terminar.
+
+Los hooks de zsh, bash, fish y PowerShell se prueban con shells reales en `tests/ui/silent-cd.test.mjs`. Si tocas `src-tauri/resources/shell/`, ejecútalo con los cuatro instalados.
 
 ## Qué suele confundir
 - Prueba siempre `Café Divergente`: los espacios y acentos ya causaron varios errores.

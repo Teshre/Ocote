@@ -37,9 +37,37 @@ struct ShellState {
     /// Si es None, el shell no ha reportado cwd todavía y las operaciones
     /// de archivo se rechazan.
     cwd:       Mutex<Option<PathBuf>>,
-    /// Carpeta abierta en el panel lateral. Navegar en el panel no mueve al
-    /// shell, así que las operaciones de archivo también se permiten aquí.
+    /// Carpeta abierta en el panel lateral. Puede no ser la del shell (hay un
+    /// programa corriendo), así que las operaciones también se permiten aquí.
     explorer_dir: Mutex<Option<PathBuf>>,
+    /// Cómo pedirle al shell que entre a una carpeta sin escribir un `cd`.
+    /// None si el shell no cargó nuestro hook (passthrough, sh, etc.).
+    silent_cd: Option<SilentCd>,
+}
+
+/// El hook del shell lee la ruta de `file` cuando recibe `keys`. La ruta viaja
+/// en un archivo y no como teclas para que ningún nombre se pueda ejecutar.
+struct SilentCd {
+    file: PathBuf,
+    keys: &'static str,
+}
+
+// El archivo solo sirve mientras el shell vive: borrarlo al cerrarlo.
+impl Drop for SilentCd {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.file);
+    }
+}
+
+/// Secuencia que cada hook de resources/shell/ asocia a "entrar a la carpeta".
+fn silent_cd_keys(shell_cmd: &str) -> Option<&'static str> {
+    if shell_cmd.contains("pwsh") || shell_cmd.contains("powershell") {
+        Some("\x1b[24;2~") // Shift+F12: PSReadLine no admite secuencias propias
+    } else if ["zsh", "bash", "fish"].iter().any(|s| shell_cmd.contains(s)) {
+        Some("\x1b[6731~")
+    } else {
+        None
+    }
 }
 
 impl ShellState {
@@ -51,6 +79,7 @@ impl ShellState {
             master:    Mutex::new(None),
             cwd:       Mutex::new(None),
             explorer_dir: Mutex::new(None),
+            silent_cd: None,
         }
     }
 }
@@ -233,7 +262,7 @@ pub fn create_shell(
     // Guardar la elección de shell ANTES de rebindear `shell` al ShellState
     // local (mismo nombre que el parámetro → lo movemos a otra variable).
     let shell_choice = shell;
-    let shell = ShellState::new();
+    let mut shell = ShellState::new();
 
     let pty_system = native_pty_system();
     // Abrir el PTY al tamaño que el frontend ya midió (si lo pasó). Así zsh/p10k
@@ -303,6 +332,20 @@ pub fn create_shell(
                           else if is_ps { "ocote-rc.ps1" }
                           else { "ocote-rc.sh" }; // zsh + bash
             cmd.env("OCOTE_RC", data_dir.join(rc_file).to_string_lossy().to_string());
+
+            // Archivo por el que el panel lateral le pasa al shell la carpeta a
+            // la que debe entrar (ver cd_shell). El PID evita que dos ventanas
+            // de Ocote abiertas a la vez compartan archivo.
+            let cd_dir = data_dir.join("shell-cd");
+            if let (Some(keys), true, Ok(())) = (
+                silent_cd_keys(&shell_cmd),
+                preset != "passthrough",
+                std::fs::create_dir_all(&cd_dir),
+            ) {
+                let file = cd_dir.join(format!("{}-{}", std::process::id(), shell_id));
+                cmd.env("OCOTE_CD_FILE", file.to_string_lossy().to_string());
+                shell.silent_cd = Some(SilentCd { file, keys });
+            }
         }
 
         if let Some(res) = resolve_shell_resources(&window) {
@@ -473,6 +516,55 @@ pub fn write_to_shell(
         writer.flush().map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+// ── cd_shell ──────────────────────────────────────────────────────────────
+
+/// Comando Tauri: llevar el shell a `path` sin escribir un `cd` en la terminal.
+///
+/// Devuelve false, sin enviar nada, si el shell no lo soporta o si hay un
+/// programa en primer plano: las teclas le llegarían a él (vim, un build...).
+#[tauri::command]
+pub fn cd_shell(
+    shell_id: String,
+    path:     String,
+    state:    tauri::State<PtyState>,
+) -> Result<bool, String> {
+    // Los hooks leen una sola línea del archivo.
+    if path.chars().any(char::is_control) {
+        return Ok(false);
+    }
+    let shells = state.shells.lock().unwrap();
+    let shell = shells.get(&shell_id)
+        .ok_or(format!("Shell {} no encontrado", shell_id))?;
+    let silent_cd = match &shell.silent_cd {
+        Some(s) => s,
+        None    => return Ok(false),
+    };
+
+    // En Unix el PTY sabe qué grupo de procesos está en primer plano. Si no es
+    // el del shell, hay un programa corriendo.
+    #[cfg(unix)]
+    {
+        let foreground = shell.master.lock().unwrap().as_ref()
+            .and_then(|m| m.process_group_leader());
+        let shell_pid = *shell.shell_pid.lock().unwrap();
+        if let (Some(fg), Some(pid)) = (foreground, shell_pid) {
+            if fg as u32 != pid {
+                return Ok(false);
+            }
+        }
+    }
+
+    std::fs::write(&silent_cd.file, format!("{}\n", path)).map_err(|e| e.to_string())?;
+    let mut guard = shell.writer.lock().unwrap();
+    let writer = match guard.as_mut() {
+        Some(w) => w,
+        None    => return Ok(false),
+    };
+    writer.write_all(silent_cd.keys.as_bytes()).map_err(|e| e.to_string())?;
+    writer.flush().map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 // ── resize_pty ────────────────────────────────────────────────────────────
