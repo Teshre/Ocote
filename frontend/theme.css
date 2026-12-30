@@ -2827,6 +2827,12 @@ button:focus-visible {
   font-family: var(--font-mono);
 }
 
+.stats-note {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
 /* Métricas mini (éxito/error/días/lento) */
 .stats-mini-row {
   display: grid;

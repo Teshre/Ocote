@@ -373,3 +373,26 @@ test('Configuración: las cuatro secciones abren y el tema se aplica', async () 
   await eventually((s) => !s.open.includes('settings'));
   await assertHealthy();
 });
+
+test('Estadísticas usa las fechas del historial aunque Ocote no haya registrado nada', async () => {
+  await ui.page.click('#stats-btn');
+  const card = ui.page.locator('#stats-card');
+  await card.locator('.hour-bar.peak[title^="11:00"]').waitFor();
+  const text = await card.innerText();
+  assert.match(text, /Incluye 1\D?520 comandos de tu historial, desde el 2 de marzo de 2026/);
+  assert.match(text, /143\s+días activos/);
+  assert.doesNotMatch(text, /exitosos|con error/, 'sin registro propio no hay tasa de éxito');
+  await ui.page.keyboard.press('Escape');
+  await eventually((s) => !s.open.includes('stats'));
+  await assertHealthy();
+});
+
+test('Estadísticas sin fechas ni registro explica que aún no hay datos', async () => {
+  await ui.page.evaluate(() => Object.assign(window.__mock.state.stats, {
+    history_dated: 0, history_since: null, by_hour: Array(24).fill(0), active_days: 0,
+  }));
+  await ui.page.click('#stats-btn');
+  await ui.page.locator('#stats-card .stats-empty-log').waitFor();
+  assert.equal(await ui.page.locator('.stats-note, .hour-chart, .stats-mini-row').count(), 0);
+  await assertHealthy();
+});

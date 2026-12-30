@@ -409,10 +409,10 @@ Slider de opacidad del fondo (Settings → Apariencia), default 100% opaco → c
 
 ### Sistema de estadísticas (`stats.rs` + `stats.js`)
 - **Dos fuentes, 100% offline:**
-  1. **Historial del shell** (`parse_shell_history`): lee `~/.zsh_history` / `.bash_history` / fish / PSReadLine según `$SHELL`. Da top programas, top comandos, total, únicos. Disponible desde el primer uso.
+  1. **Historial del shell** (`read_shell_history` → `parse_history`): lee `~/.zsh_history` / `.bash_history` / fish / PSReadLine según `$SHELL`. Da top programas, top comandos, total, únicos. Disponible desde el primer uso.
   2. **Log propio** (SQLite en `app_data_dir/stats.db`): cada comando ejecutado en Ocote se registra vía `log_command` (llamado desde el handler OSC 133 D de terminal.js). Da hora pico, % éxito/error, comando más lento, días activos. Crece con el uso.
 - **CRÍTICO — leer historial con `from_utf8_lossy`, NO `read_to_string`**: los `.zsh_history` tienen bytes no-UTF8 (metafication 0x83, acentos); `read_to_string` falla entero con un byte inválido → 0 comandos. Leer bytes + lossy lo resuelve.
-- **CRÍTICO — unir comandos multilínea**: zsh/bash guardan código pegado (heredocs, scripts) con continuación `\` al final de línea. Sin unirlos, las stats se contaminan con `\`, `import json\`, `def main():\`. `parse_shell_history` acumula en buffer hasta una línea que no termine en `\`.
+- **CRÍTICO — unir comandos multilínea**: zsh/bash guardan código pegado (heredocs, scripts) con continuación `\` al final de línea. Sin unirlos, las stats se contaminan con `\`, `import json\`, `def main():\`. `parse_history` acumula en buffer hasta una línea que no termine en `\`.
 - **Captura del comando** (`terminal.js`): `pendingCommand: Map<shellId, texto>` se setea en `updateCurrentInput` al Enter; se consume en OSC 133 D para emparejar comando + exitCode + duración. El log es shell-agnóstico (funciona con los 4 shells).
 - **`StatsState`** se inicializa en el `.setup()` hook de main.rs (necesita `app_data_dir`). Fallback a temp_dir si no se resuelve; no tumba la app si falla.
 - Botón gráfico en la barra superior (junto a ⚙️) → `window.openStats()`. Modal data-driven (HTML generado en `stats.js`).
@@ -437,7 +437,7 @@ Slider de opacidad del fondo (Settings → Apariencia), default 100% opaco → c
 - **Escape**: `sh_escape` (`'`→`'\''`), `fish_escape` (`\`,`'`), `ps_escape` (`'`→`''`). Nombres de env var validados `^[A-Za-z_][A-Za-z0-9_]*$` (sin `-`, a diferencia de aliases). `clean()` hace trim, filtra y clampa `history_size` a `MAX_HISTORY` (1M).
 - **`preview_shell_config(config)`**: genera el `ocote-rc` SIN escribir a disco → la UI muestra "el código que se generará" (transparencia/educativo, alma de Ocote).
 - **Pickers** (EDITOR/LANG/PAGER en `shell-config.js`): atajos que upsertean variables de entorno (`.sc-pick` con `data-var`). **Export** copia el JSON al portapapeles; **import** parsea JSON (lo sanea el backend al guardar); **reset** con `window.ocoteConfirm`.
-- **Sinergia con Estadísticas**: `timestamps_history` activa `EXTENDED_HISTORY`/`HISTTIMEFORMAT` → da timestamps al dashboard. PENDIENTE: que `stats.rs::parse_shell_history` lea el formato `: <epoch>:0;cmd` de zsh para aprovecharlos.
+- **Sinergia con Estadísticas**: `timestamps_history` activa `EXTENDED_HISTORY`/`HISTTIMEFORMAT` → da timestamps al dashboard. `stats.rs::activity()` las combina con el log propio sin contar dos veces el mismo comando.
 - **6 tests** en `shell_config.rs` (`cargo test shell_config`).
 
 ### Referencia de atajos + Onboarding (`shortcuts.js`, `onboarding.js`)
@@ -471,7 +471,7 @@ Slider de opacidad del fondo (Settings → Apariencia), default 100% opaco → c
   - **Variables de entorno** + **carpetas en PATH** + **preferencias curadas cross-shell** (historial: tamaño/no-dup/compartir/timestamps; autocd) + **modo avanzado** (init por familia, raw).
   - **Pickers** EDITOR/LANG/PAGER; **ver código generado** (`preview_shell_config`, sin escribir a disco); **export/import/reset**.
   - Traducción por shell con ramas `$ZSH_VERSION`/`$BASH_VERSION` en el mismo `ocote-rc.sh`; fish nativo; PSReadLine. Las 4 configs sourcean `$OCOTE_RC` junto a `$OCOTE_ALIASES`. 6 tests.
-  - **Sinergia**: timestamps → habilita métricas temporales de Estadísticas (pendiente: parser de `EXTENDED_HISTORY`).
+  - **Sinergia**: timestamps → habilita métricas temporales de Estadísticas (ver `stats.rs::activity()`).
   - **Descartado**: `chsh` (modifica el OS fuera de Ocote); elección de shell por-pestaña (futuro).
 
 **Fase 4 — Avance al 2026-06-06 (sesión 22):**

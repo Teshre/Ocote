@@ -41,6 +41,17 @@
 
   // Lo que las pruebas y la CLI consultan desde afuera.
   const state = { calls: [], writes: [], silentCds: [], rejected: [], unknown: [] };
+  // Historial con fechas y nada registrado por Ocote: el primer uso de quien ya
+  // tenía EXTENDED_HISTORY. Las pruebas cambian lo que necesiten.
+  state.stats = {
+    history_total: 1840, history_unique: 412, shell: 'zsh',
+    history_dated: 1520, history_since: '2026-03-02',
+    top_programs: [{ name: 'git', count: 640 }, { name: 'cd', count: 310 }, { name: 'ls', count: 205 }],
+    top_commands: [{ name: 'git status', count: 280 }, { name: 'ls', count: 150 }],
+    log_total: 0, log_success: 0, log_error: 0, slowest: null,
+    by_hour: [12, 0, 0, 0, 0, 0, 0, 20, 65, 130, 180, 210, 150, 60, 90, 170, 195, 120, 60, 30, 14, 8, 4, 2],
+    active_days: 143,
+  };
 
   const emit = (event, payload) =>
     (listeners[event] || []).forEach((cb) => cb({ event, payload }));
@@ -221,6 +232,7 @@
     }),
     preview_shell_config: () => ({ sh: '', fish: '', ps1: '' }),
     log_command: () => null,
+    get_stats: () => state.stats,
     save_aliases: () => null,
     save_shell_config: () => null,
     save_workspaces: () => null,

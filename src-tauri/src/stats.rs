@@ -3,7 +3,8 @@
 // Dos fuentes de datos:
 //   1. Historial del shell (~/.zsh_history, ~/.bash_history, fish_history):
 //      da "top comandos all-time" — lo que el usuario ya ha hecho. Se lee en
-//      cada consulta, no se persiste.
+//      cada consulta, no se persiste. Si el shell guardó fechas, también
+//      alimenta la actividad por hora y los días activos.
 //   2. Log propio (SQLite): cada comando ejecutado DENTRO de Ocote se registra
 //      con hora, exit code y duración (vía OSC 133 desde el frontend). Permite
 //      stats que el historial plano no tiene: hora pico, % de errores, comando
@@ -65,12 +66,15 @@ pub struct Stats {
     pub top_programs: Vec<CountItem>,
     pub top_commands: Vec<CountItem>,
     pub shell: String,
+    pub history_dated: usize,          // comandos del historial que traen fecha
+    pub history_since: Option<String>, // fecha local del más antiguo (AAAA-MM-DD)
     // ── Desde el log propio de Ocote ──
     pub log_total: i64,
     pub log_success: i64,
     pub log_error: i64,
-    pub by_hour: Vec<i64>, // 24 buckets (hora local)
     pub slowest: Option<SlowItem>,
+    // ── Desde ambas fuentes, sin contar dos veces el mismo comando ──
+    pub by_hour: Vec<i64>, // 24 buckets (hora local)
     pub active_days: i64,
 }
 
@@ -116,12 +120,12 @@ pub fn log_command(
 #[tauri::command]
 pub fn get_stats(state: tauri::State<StatsState>) -> Result<Stats, String> {
     // ── 1. Historial del shell ──
-    let (shell, commands) = parse_shell_history();
-    let history_total = commands.len();
+    let (shell, entries) = read_shell_history();
+    let history_total = entries.len();
 
     let mut program_counts: HashMap<String, usize> = HashMap::new();
     let mut command_counts: HashMap<String, usize> = HashMap::new();
-    for cmd in &commands {
+    for HistoryEntry { command: cmd, .. } in &entries {
         let prog = cmd.split_whitespace().next().unwrap_or("").to_string();
         if !prog.is_empty() {
             *program_counts.entry(prog).or_insert(0) += 1;
@@ -147,23 +151,6 @@ pub fn get_stats(state: tauri::State<StatsState>) -> Result<Stats, String> {
         .unwrap_or(0);
     let log_success = log_total - log_error;
 
-    // Distribución por hora local (0-23)
-    let mut by_hour = vec![0i64; 24];
-    if let Ok(mut stmt) = conn.prepare(
-        "SELECT CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS h, COUNT(*)
-         FROM command_log GROUP BY h",
-    ) {
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)));
-        if let Ok(rows) = rows {
-            for row in rows.flatten() {
-                let (h, c) = row;
-                if (0..24).contains(&h) {
-                    by_hour[h as usize] = c;
-                }
-            }
-        }
-    }
-
     // Comando más lento registrado
     let slowest = conn
         .query_row(
@@ -180,14 +167,9 @@ pub fn get_stats(state: tauri::State<StatsState>) -> Result<Stats, String> {
         // Ignorar comandos triviales (duración 0) — no aportan
         .filter(|s| s.duration_secs > 0);
 
-    // Días distintos con actividad
-    let active_days: i64 = conn
-        .query_row(
-            "SELECT COUNT(DISTINCT date(ts, 'unixepoch', 'localtime')) FROM command_log",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
+    // Hora y días: historial con fecha + log de Ocote
+    let dates: Vec<i64> = entries.iter().filter_map(|e| e.ts).collect();
+    let activity = activity(&conn, &dates).map_err(|e| e.to_string())?;
 
     Ok(Stats {
         history_total,
@@ -195,16 +177,86 @@ pub fn get_stats(state: tauri::State<StatsState>) -> Result<Stats, String> {
         top_programs,
         top_commands,
         shell,
+        history_dated: dates.len(),
+        history_since: activity.history_since,
         log_total,
         log_success,
         log_error,
-        by_hour,
         slowest,
-        active_days,
+        by_hour: activity.by_hour,
+        active_days: activity.active_days,
     })
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
+
+struct Activity {
+    by_hour: Vec<i64>,
+    active_days: i64,
+    history_since: Option<String>,
+}
+
+/// Combina las fechas del historial con el log de Ocote.
+///
+/// Un comando ejecutado en Ocote suele estar en los DOS lados. El historial
+/// guarda cuándo EMPEZÓ y el log cuándo TERMINÓ, así que se compara contra
+/// `ts - duration_secs`, con 2 segundos de margen por el redondeo.
+fn activity(conn: &Connection, history: &[i64]) -> rusqlite::Result<Activity> {
+    // Tablas temporales: viven en esta conexión y no se guardan en stats.db.
+    // SQLite ya sabe convertir a hora local, y así no hace falta otra crate.
+    conn.execute_batch(
+        "DROP TABLE IF EXISTS temp.history_ts;
+         DROP TABLE IF EXISTS temp.activity_ts;
+         CREATE TEMP TABLE history_ts (ts INTEGER NOT NULL);
+         CREATE TEMP TABLE activity_ts (ts INTEGER NOT NULL);",
+    )?;
+    // Una sola transacción: insertar miles de filas una por una sería lento.
+    let tx = conn.unchecked_transaction()?;
+    {
+        let mut insert = tx.prepare("INSERT INTO temp.history_ts (ts) VALUES (?1)")?;
+        for ts in history {
+            insert.execute([ts])?;
+        }
+    }
+    tx.execute_batch(
+        "CREATE INDEX temp.idx_history_ts ON history_ts(ts);
+         INSERT INTO temp.activity_ts SELECT ts FROM temp.history_ts;
+         INSERT INTO temp.activity_ts
+             SELECT l.ts - l.duration_secs FROM command_log l
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM temp.history_ts h
+                 WHERE h.ts BETWEEN l.ts - l.duration_secs - 2 AND l.ts - l.duration_secs + 2
+             );",
+    )?;
+    tx.commit()?;
+
+    // Distribución por hora local (0-23)
+    let mut by_hour = vec![0i64; 24];
+    let mut stmt = conn.prepare(
+        "SELECT CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER) AS h, COUNT(*)
+         FROM temp.activity_ts GROUP BY h",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
+    for (h, count) in rows.flatten() {
+        if (0..24).contains(&h) {
+            by_hour[h as usize] = count;
+        }
+    }
+
+    // Días distintos con actividad
+    let active_days = conn.query_row(
+        "SELECT COUNT(DISTINCT date(ts, 'unixepoch', 'localtime')) FROM temp.activity_ts",
+        [],
+        |r| r.get(0),
+    )?;
+    let history_since = conn.query_row(
+        "SELECT date(MIN(ts), 'unixepoch', 'localtime') FROM temp.history_ts",
+        [],
+        |r| r.get(0), // NULL (historial sin fechas) → None
+    )?;
+
+    Ok(Activity { by_hour, active_days, history_since })
+}
 
 /// Ordena un mapa de conteos y devuelve el top N (mayor a menor).
 fn top_n(counts: &HashMap<String, usize>, n: usize) -> Vec<CountItem> {
@@ -221,9 +273,16 @@ fn top_n(counts: &HashMap<String, usize>, n: usize) -> Vec<CountItem> {
     items
 }
 
-/// Lee y parsea el archivo de historial del shell del usuario.
-/// Devuelve (nombre_shell, lista_de_comandos). Best-effort: si no existe, vacío.
-fn parse_shell_history() -> (String, Vec<String>) {
+/// Un comando del historial. `ts` es la hora Unix en que empezó, si el shell la guardó.
+#[derive(Debug, PartialEq)]
+struct HistoryEntry {
+    command: String,
+    ts: Option<i64>,
+}
+
+/// Lee el archivo de historial del shell del usuario.
+/// Devuelve (nombre_shell, comandos). Best-effort: si no existe, vacío.
+fn read_shell_history() -> (String, Vec<HistoryEntry>) {
     // HOME en Unix, USERPROFILE en Windows.
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
@@ -265,15 +324,43 @@ fn parse_shell_history() -> (String, Vec<String>) {
     // read_to_string fallaría con un solo byte inválido — ver fix sesión 18).
     let bytes = std::fs::read(&path).unwrap_or_default();
     let content = String::from_utf8_lossy(&bytes);
-    let mut cmds = Vec::new();
+    (shell_name.to_string(), parse_history(shell_name, &content))
+}
+
+/// Convierte el texto de una fecha Unix. Descarta 0 y basura.
+fn parse_epoch(text: &str) -> Option<i64> {
+    text.trim().parse::<i64>().ok().filter(|ts| *ts > 0)
+}
+
+/// Separa una línea `: <inicio>:<duración>;<comando>` de EXTENDED_HISTORY (zsh).
+/// Devuelve None si no tiene ese formato exacto: `: texto; ls` es un comando válido.
+fn split_zsh_extended(line: &str) -> Option<(Option<i64>, &str)> {
+    let (meta, command) = line.strip_prefix(": ")?.split_once(';')?;
+    let (start, elapsed) = meta.split_once(':')?;
+    let is_number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    // zsh puede rellenar con espacios a la izquierda
+    if !is_number(start.trim()) || !is_number(elapsed.trim()) {
+        return None;
+    }
+    Some((parse_epoch(start), command))
+}
+
+/// Parsea el contenido de un historial según el formato de cada shell.
+fn parse_history(shell_name: &str, content: &str) -> Vec<HistoryEntry> {
+    let mut cmds: Vec<HistoryEntry> = Vec::new();
 
     if shell_name == "fish" {
-        // Formato YAML-ish: líneas "- cmd: <comando>" (ya es 1 línea por comando)
+        // Formato YAML-ish: "- cmd: <comando>" (ya es 1 línea por comando) y
+        // debajo "  when: <epoch>" con su fecha.
         for line in content.lines() {
             if let Some(rest) = line.trim_start().strip_prefix("- cmd: ") {
                 let c = rest.trim();
                 if !c.is_empty() {
-                    cmds.push(c.to_string());
+                    cmds.push(HistoryEntry { command: c.to_string(), ts: None });
+                }
+            } else if let Some(when) = line.strip_prefix("  when: ") {
+                if let Some(last) = cmds.last_mut() {
+                    last.ts = parse_epoch(when);
                 }
             }
         }
@@ -282,7 +369,7 @@ fn parse_shell_history() -> (String, Vec<String>) {
         for line in content.lines() {
             let c = line.trim();
             if !c.is_empty() {
-                cmds.push(c.to_string());
+                cmds.push(HistoryEntry { command: c.to_string(), ts: None });
             }
         }
     } else {
@@ -290,19 +377,21 @@ fn parse_shell_history() -> (String, Vec<String>) {
         // Sin esto, código pegado (heredocs, scripts) se parte en líneas sueltas
         // y contamina las stats con `\`, `import json\`, `def main():\`, etc.
         let mut buffer = String::new();
+        let mut ts: Option<i64> = None; // fecha del comando que se está armando
         for raw in content.lines() {
             let mut seg = raw.to_string();
 
             // Solo al inicio de un comando (buffer vacío):
             if buffer.is_empty() {
-                // bash: líneas "#<timestamp>" son marcas de tiempo, no comandos
+                // bash: "#<epoch>" es la fecha del comando que sigue, no un comando
                 if shell_name == "bash" && seg.trim_start().starts_with('#') {
+                    ts = parse_epoch(&seg.trim_start()[1..]).or(ts);
                     continue;
                 }
-                // zsh extended history: ": <epoch>:<elapsed>;<comando>"
-                if seg.starts_with(": ") {
-                    if let Some(idx) = seg.find(';') {
-                        seg = seg[idx + 1..].to_string();
+                if shell_name == "zsh" {
+                    if let Some((start, command)) = split_zsh_extended(raw) {
+                        ts = start;
+                        seg = command.to_string();
                     }
                 }
             }
@@ -317,16 +406,92 @@ fn parse_shell_history() -> (String, Vec<String>) {
             buffer.push_str(&seg);
             let cmd = buffer.trim().to_string();
             buffer.clear();
+            // take(): la fecha es solo de este comando, no del siguiente
+            let ts = ts.take();
             if !cmd.is_empty() {
-                cmds.push(cmd);
+                cmds.push(HistoryEntry { command: cmd, ts });
             }
         }
         // Resto pendiente (por si el archivo termina en continuación)
         let tail = buffer.trim().to_string();
         if !tail.is_empty() {
-            cmds.push(tail);
+            cmds.push(HistoryEntry { command: tail, ts });
         }
     }
 
-    (shell_name.to_string(), cmds)
+    cmds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(command: &str, ts: Option<i64>) -> HistoryEntry {
+        HistoryEntry { command: command.to_string(), ts }
+    }
+
+    fn log(conn: &Connection, end: i64, duration: i64) {
+        conn.execute(
+            "INSERT INTO command_log (command, program, exit_code, duration_secs, ts)
+             VALUES ('x', 'x', 0, ?1, ?2)",
+            [duration, end],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn zsh_lee_fechas_y_une_varias_lineas() {
+        let text = ": 1700000000:0;git status\n: 1700000060:12;for i in 1 2; do\\\necho $i\\\ndone\nls\n";
+        assert_eq!(
+            parse_history("zsh", text),
+            vec![
+                entry("git status", Some(1700000000)),
+                entry("for i in 1 2; do\necho $i\ndone", Some(1700000060)),
+                entry("ls", None), // sin fecha: no hereda la anterior
+            ]
+        );
+    }
+
+    #[test]
+    fn zsh_no_confunde_el_comando_dos_puntos_con_una_fecha() {
+        for line in [": nota; ls", ": 12:x;ls", ": ${A:=1}; echo $A"] {
+            assert_eq!(parse_history("zsh", line), vec![entry(line, None)]);
+        }
+    }
+
+    #[test]
+    fn bash_y_fish_leen_su_formato_de_fecha() {
+        assert_eq!(
+            parse_history("bash", "#1700000000\ngit status\nls\n"),
+            vec![entry("git status", Some(1700000000)), entry("ls", None)]
+        );
+        assert_eq!(
+            parse_history("fish", "- cmd: ls\n  when: 1700000000\n  paths:\n    - a\n- cmd: pwd\n"),
+            vec![entry("ls", Some(1700000000)), entry("pwd", None)]
+        );
+    }
+
+    #[test]
+    fn un_comando_en_ambas_fuentes_cuenta_una_vez() {
+        let conn = open_db(Path::new(":memory:")).unwrap();
+        let start = 1700000000;
+        log(&conn, start + 90, 90); // el mismo comando: empezó en `start`
+        log(&conn, start + 3 * 86400, 0); // solo en el log, otro día
+        // Dos veces: abrir Estadísticas de nuevo no debe acumular.
+        for _ in 0..2 {
+            let a = activity(&conn, &[start, start + 600]).unwrap();
+            assert_eq!(a.by_hour.iter().sum::<i64>(), 3);
+            assert_eq!(a.active_days, 2);
+            assert!(a.history_since.unwrap().starts_with("2023-11-1"));
+        }
+    }
+
+    #[test]
+    fn sin_fechas_en_el_historial_queda_solo_el_log() {
+        let conn = open_db(Path::new(":memory:")).unwrap();
+        log(&conn, 1700000000, 0);
+        let a = activity(&conn, &[]).unwrap();
+        assert_eq!((a.by_hour.iter().sum::<i64>(), a.active_days), (1, 1));
+        assert_eq!(a.history_since, None);
+    }
 }
