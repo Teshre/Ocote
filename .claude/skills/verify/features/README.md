@@ -9,7 +9,8 @@ Cada archivo dice qué incluye la función, cómo llegar, cómo manejarla y qué
 | Explorador y vista previa | [explorador.md](explorador.md) | `explorer.js`, `preview.js`, `icons.js`, `resizer.js` |
 | Buscadores | [buscadores.md](buscadores.md) | `searcher.js`, `terminal-search.js` |
 | Configuración y bienvenida | [configuracion.md](configuracion.md) | `settings.js`, `shell-config.js`, `aliases.js`, `themes.js`, `onboarding.js`, `ui-i18n.js` |
+| Estadísticas | [estadisticas.md](estadisticas.md) | `stats.js`, `stats.rs` |
 
-Sin mapa todavía: estadísticas (`#stats-btn`) y referencia de atajos (`#shortcuts-btn`). Si trabajas en una, agrega su archivo.
+Sin mapa todavía: referencia de atajos (`#shortcuts-btn`). Si trabajas en ella, agrega su archivo.
 
 En los ejemplos, `ui` significa `node tests/ui/cli.mjs`.

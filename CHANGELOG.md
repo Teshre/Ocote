@@ -5,6 +5,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 
 ---
 
+## [Sin publicar]
+
+### Agregado
+- **Estadísticas usa las fechas del historial**: la actividad por hora y los días activos incluyen
+  los comandos que zsh, bash o fish guardaron con fecha, también los ejecutados fuera de Ocote.
+  Los que están en el historial y en el registro de Ocote se cuentan una sola vez.
+
+### Corregido
+- Un comando de zsh como `: nota; ls` se confundía con una línea con fecha y perdía su inicio.
+
 ## [1.0.2] — 2026-07-04 — Shell por pestaña + i18n de Settings
 
 ### Agregado
