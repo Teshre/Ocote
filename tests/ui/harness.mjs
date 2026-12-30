@@ -68,6 +68,8 @@ async function connectRealShell(page, id) {
         OCOTE_ZSH_HL: path.join(shellDir, '../zsh-syntax-highlighting/zsh-syntax-highlighting.zsh'),
         OCOTE_ZSH_AUTOSUGGEST: path.join(shellDir, '../zsh-autosuggestions/zsh-autosuggestions.zsh'),
         OCOTE_PROMPT_PRESET: preset, OCOTE_CD_FILE: cdFile, POWERSHELL_UPDATECHECK: 'Off',
+        // El zshrc de Ubuntu corre compinit, que se detiene a preguntar si hay carpetas con permisos abiertos.
+        skip_global_compinit: '1',
       },
     });
     child.stdin.on('error', () => {});   // el shell pudo cerrarse antes
@@ -175,8 +177,9 @@ export async function openOcote({ onboarding = false, storage = {}, shell = null
   try {
     await ui.ready();
   } catch (cause) {
+    const { terminal } = await ui.snapshot().catch(() => ({}));
     await ui.close();
-    throw new Error(`Ocote no llegó a mostrar el prompt. Errores de la página: ${JSON.stringify(errors)}`, { cause });
+    throw new Error(`Ocote no llegó a mostrar el prompt. Errores de la página: ${JSON.stringify(errors)}. Terminal: ${JSON.stringify(terminal)}`, { cause });
   }
   return ui;
 }
