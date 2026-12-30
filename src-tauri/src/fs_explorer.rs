@@ -3,8 +3,8 @@
 // Lee el directorio actual y devuelve una lista de archivos/carpetas
 // para que el panel lateral del frontend los muestre.
 //
-// Cuando el usuario hace click en una carpeta en el panel,
-// el frontend ejecuta `cd <ruta>` en el PTY.
+// Navegar en el panel no escribe nada en el PTY: el frontend registra la
+// carpeta abierta con `set_explorer_dir` y luego la lista.
 //
 // FASE 2 — Semanas 17-19
 
@@ -92,7 +92,21 @@ fn validate_path_in_root(path: &Path, root: &Path) -> Result<PathBuf, String> {
     Ok(path_canon)
 }
 
-/// Resuelve el cwd del shell y valida que `path` esté dentro.
+/// Acepta `path` si está dentro del cwd del shell o de la carpeta abierta en el
+/// panel lateral. Si no está en ninguna, devuelve el error respecto al cwd.
+fn validate_path_in_roots(
+    path:         &Path,
+    cwd:          &Path,
+    explorer_dir: Option<&Path>,
+) -> Result<PathBuf, String> {
+    validate_path_in_root(path, cwd).or_else(|err| {
+        explorer_dir
+            .and_then(|dir| validate_path_in_root(path, dir).ok())
+            .ok_or(err)
+    })
+}
+
+/// Valida que `path` esté dentro del cwd del shell o de la carpeta del panel.
 /// Devuelve el path validado (canónico).
 /// Helper para reducir boilerplate en cada comando.
 ///
@@ -111,7 +125,9 @@ fn check_path_for_shell(
         .ok_or_else(|| {
             "No se pudo determinar el directorio de trabajo (ni cwd del shell ni HOME)".to_string()
         })?;
-    validate_path_in_root(Path::new(path), &cwd)
+    let explorer_dir = shell_id
+        .and_then(|sid| crate::pty::get_explorer_dir_inner(pty_state, sid));
+    validate_path_in_roots(Path::new(path), &cwd, explorer_dir.as_deref())
 }
 
 #[derive(Debug, Serialize)]
@@ -687,7 +703,7 @@ pub fn delete_item_recursive(
 
 #[cfg(test)]
 mod path_validation_tests {
-    use super::validate_path_in_root;
+    use super::{validate_path_in_root, validate_path_in_roots};
     use std::fs;
     use std::path::PathBuf;
 
@@ -742,6 +758,21 @@ mod path_validation_tests {
         for outside in ["..", "../proyecto-privado", "../nuevo.txt"] {
             assert!(validate_path_in_root(&root.join(outside), &root).is_err(), "{}", outside);
         }
+    }
+
+    // El panel puede mostrar una carpeta distinta a la del shell.
+    #[test]
+    fn acepta_la_carpeta_del_panel_y_nada_mas() {
+        let base = TempRoot::new("panel");
+        let dirs: Vec<PathBuf> = ["shell", "panel", "otra"].iter().map(|d| base.0.join(d)).collect();
+        for dir in &dirs { fs::create_dir(dir).unwrap(); }
+        let check = |path: &PathBuf, panel| validate_path_in_roots(path, &dirs[0], panel);
+
+        assert!(check(&dirs[1], None).is_err());
+        assert!(check(&dirs[1], Some(dirs[1].as_path())).is_ok());
+        assert!(check(&dirs[0], Some(dirs[1].as_path())).is_ok());
+        assert!(check(&dirs[2], Some(dirs[1].as_path())).is_err());
+        assert!(check(&base.0, Some(dirs[1].as_path())).is_err());
     }
 
     #[cfg(unix)]

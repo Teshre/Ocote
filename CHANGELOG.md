@@ -5,6 +5,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 
 ---
 
+## [Sin publicar]
+
+### Cambiado
+- **Navegar en el panel lateral ya no escribe `cd` en la terminal.** Los clics en carpetas, `..` y
+  la ruta superior solo cambian lo que muestra el panel, como en un explorador nativo. Para llevar
+  la terminal a esa carpeta: botón `>_` del panel o clic derecho → «Abrir en la terminal». Un `cd`
+  en la terminal sigue moviendo el panel.
+
 ## [1.0.2] — 2026-07-04 — Shell por pestaña + i18n de Settings
 
 ### Agregado

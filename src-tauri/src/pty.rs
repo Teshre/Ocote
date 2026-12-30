@@ -37,6 +37,9 @@ struct ShellState {
     /// Si es None, el shell no ha reportado cwd todavía y las operaciones
     /// de archivo se rechazan.
     cwd:       Mutex<Option<PathBuf>>,
+    /// Carpeta abierta en el panel lateral. Navegar en el panel no mueve al
+    /// shell, así que las operaciones de archivo también se permiten aquí.
+    explorer_dir: Mutex<Option<PathBuf>>,
 }
 
 impl ShellState {
@@ -47,6 +50,7 @@ impl ShellState {
             shell_pid: Mutex::new(None),
             master:    Mutex::new(None),
             cwd:       Mutex::new(None),
+            explorer_dir: Mutex::new(None),
         }
     }
 }
@@ -667,6 +671,30 @@ pub fn get_shell_cwd_inner(state: &tauri::State<PtyState>, shell_id: &str) -> Op
     let shell  = shells.get(shell_id)?;
     let cwd_guard = shell.cwd.lock().ok()?;
     cwd_guard.clone()
+}
+
+/// Devuelve la carpeta abierta en el panel lateral para ese shell, si hay una.
+pub fn get_explorer_dir_inner(state: &tauri::State<PtyState>, shell_id: &str) -> Option<PathBuf> {
+    let shells = state.shells.lock().ok()?;
+    let shell  = shells.get(shell_id)?;
+    let dir_guard = shell.explorer_dir.lock().ok()?;
+    dir_guard.clone()
+}
+
+/// Comando Tauri: registrar la carpeta que el panel lateral va a mostrar.
+/// No escribe nada en el shell ni cambia su cwd.
+#[tauri::command]
+pub fn set_explorer_dir(
+    shell_id: String,
+    path:     String,
+    state:    tauri::State<PtyState>,
+) -> Result<(), String> {
+    let shells = state.shells.lock().unwrap();
+    let shell  = shells.get(&shell_id)
+        .ok_or_else(|| format!("Shell {} no encontrado", shell_id))?;
+    // Se guarda tal cual: fs_explorer.rs la canonicaliza (symlinks, NFC/NFD) al validar.
+    *shell.explorer_dir.lock().unwrap() = Some(PathBuf::from(path));
+    Ok(())
 }
 
 /// Expande un `~` o `~/...` al directorio HOME del usuario. El shell envía

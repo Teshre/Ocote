@@ -59,6 +59,7 @@
 
       // Breadcrumb
       'breadcrumb.settings.tooltip': 'Configuración',
+      'explorer.openInTerminal': 'Abrir en la terminal',
 
       // Shell + Aliases (Settings)
       "settings.tab.shell": "Shell",
@@ -175,6 +176,7 @@
       'onboarding.hint':        'You can view this again anytime with <kbd>Ctrl+Shift+?</kbd>',
 
       'breadcrumb.settings.tooltip': 'Settings',
+      'explorer.openInTerminal': 'Open in terminal',
 
       // Shell + Aliases (Settings)
       "settings.tab.shell": "Shell",
@@ -291,6 +293,7 @@
       'onboarding.hint':        'Você pode ver isso novamente a qualquer momento com <kbd>Ctrl+Shift+?</kbd>',
 
       'breadcrumb.settings.tooltip': 'Configurações',
+      'explorer.openInTerminal': 'Abrir no terminal',
 
       // Shell + Aliases (Settings)
       "settings.tab.shell": "Shell",
@@ -407,6 +410,7 @@
       'onboarding.hint':        'Vous pouvez revoir ceci à tout moment avec <kbd>Ctrl+Shift+?</kbd>',
 
       'breadcrumb.settings.tooltip': 'Paramètres',
+      'explorer.openInTerminal': 'Ouvrir dans le terminal',
 
       // Shell + Aliases (Settings)
       "settings.tab.shell": "Shell",
@@ -523,6 +527,7 @@
       'onboarding.hint':        'Sie können dies jederzeit wieder mit <kbd>Ctrl+Shift+?</kbd> ansehen',
 
       'breadcrumb.settings.tooltip': 'Einstellungen',
+      'explorer.openInTerminal': 'Im Terminal öffnen',
 
       // Shell + Aliases (Settings)
       "settings.tab.shell": "Shell",

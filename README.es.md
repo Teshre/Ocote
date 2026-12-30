@@ -43,7 +43,7 @@ A diferencia de las terminales modernas que apuestan por asistentes de IA en la 
 
 ### 📁 Explorador de archivos integrado
 - Panel lateral que muestra tu directorio actual con íconos por tipo de archivo.
-- **Sincronización bidireccional:** navega con clics en el explorador o con `cd` en la terminal — ambos se mantienen en sync.
+- **Navega sin llenar la consola:** los clics en carpetas no escriben nada en la terminal. Un botón lleva la terminal a la carpeta abierta y, si haces `cd`, el explorador te sigue.
 - Breadcrumb navegable con segmentos clicables.
 
 ### 🎨 Prompt visual con identidad propia

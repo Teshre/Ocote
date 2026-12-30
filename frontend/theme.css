@@ -485,6 +485,8 @@ button:focus-visible {
   flex-shrink: 0;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
+.explorer-search-btn[hidden] { display: none; }
+.explorer-cd-btn { color: var(--accent); margin-right: 0; }
 .explorer-search-btn:hover {
   background: var(--hover-bg);
   color: var(--accent);

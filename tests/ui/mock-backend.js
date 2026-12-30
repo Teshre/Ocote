@@ -4,7 +4,8 @@
 // Imita solo lo que el frontend observa del backend real:
 //   - comandos de Tauri (invoke) sobre un sistema de archivos en memoria
 //   - un shell mínimo que emite las mismas secuencias OSC que prompt.zsh
-//   - la regla de seguridad de fs_explorer.rs: nada fuera del cwd del shell
+//   - la regla de seguridad de fs_explorer.rs: nada fuera del cwd del shell ni de la
+//     carpeta abierta en el panel
 //
 // NO es un shell real. Si una función depende del PTY, de zsh o de la ventana
 // nativa, esta simulación no la demuestra.
@@ -55,10 +56,11 @@
   const parentOf = (path) => path.slice(0, path.lastIndexOf('/'));
   const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
 
-  // Misma regla que validate_path_in_root en fs_explorer.rs.
+  // Misma regla que validate_path_in_roots en fs_explorer.rs.
   function guard(command, path, shellId) {
-    const root = shells.get(shellId)?.registeredCwd || HOME;
-    if (path === root || path.startsWith(root + '/')) return;
+    const sh = shells.get(shellId);
+    const root = sh?.registeredCwd || HOME;
+    if ([root, sh?.explorerDir].some((r) => r && (path === r || path.startsWith(r + '/')))) return;
     const error = `Operación fuera del directorio permitido: '${path}' no está dentro de '${root}'`;
     state.rejected.push({ command, path, root });
     throw error;
@@ -162,6 +164,10 @@
       await new Promise((r) => setTimeout(r, 30));
       if (shells.has(shellId)) shells.get(shellId).registeredCwd = cwd.replace(/^~/, HOME);
     },
+    set_explorer_dir: async ({ shellId, path }) => {
+      await new Promise((r) => setTimeout(r, 30));
+      if (shells.has(shellId)) shells.get(shellId).explorerDir = path;
+    },
     close_shell: ({ shellId }) => { shells.delete(shellId); },
     get_home_directory: () => HOME,
     list_directory: ({ path, shellId }) => {
@@ -229,6 +235,6 @@
     out,
     prompt,
     setBranch: (id, branch) => { shells.get(id).branch = branch; },
-    addDir: (name) => { tree[name] = {}; },
+    addDir: (name, content = {}) => { tree[name] = content; },
   };
 })();

@@ -54,11 +54,112 @@ test('cd actualiza el explorador y la ruta, también con acentos', async () => {
   await assertHealthy();
 });
 
-test('clic en una carpeta cambia el directorio de la terminal', async () => {
-  await ui.page.click('.explorer-item[data-name="proyecto"]');
-  const s = await eventually((x) => x.explorer.includes('Cargo.toml'));
-  assert.equal(s.cwd, '/home/demo/proyecto');
+const folder = (name) => `.explorer-item[data-name="${name}"]`;
+const terminalWrites = async () => (await ui.mock()).writes.map((w) => w.input);
+
+test('navegar en el panel no escribe nada en la terminal', async () => {
+  await ui.page.evaluate(() => window.TAB_MANAGER.getTab(window.ocoteActiveShellId).term.focus());
+  await ui.page.keyboard.type('a medias');
+  await eventually((x) => x.terminal.at(-1).includes('a medias'));
+  const { terminal } = await ui.snapshot();
+  const writes = await terminalWrites();
+
+  await ui.page.click(folder('proyecto'));
+  await eventually((x) => x.explorer.includes('Cargo.toml'));
+  await ui.page.click(folder('src'));
+  await eventually((x) => x.explorer.includes('main.rs'));
+  await ui.page.dblclick(folder('main.rs'));
+  await eventually((x) => x.open.includes('preview'));
+  await ui.page.click('#preview-close');
+  await ui.page.click('.explorer-bc-segment[data-path="/home/demo"]');
+  await eventually((x) => x.explorer.includes('notas.md'));
+  await ui.page.click('.explorer-bc-segment[data-dropdown="true"]');
+  await ui.page.click('.explorer-bc-dropdown-item[data-path="/home/demo/Café Divergente"]');
+  await eventually((x) => x.explorer.includes('menú.md'));
+  await ui.page.click(folder('..'));
+  const s = await eventually((x) => x.explorer.includes('notas.md'));
+
+  assert.equal(s.cwd, '/home/demo');
+  assert.deepEqual(s.terminal, terminal);
+  assert.deepEqual(await terminalWrites(), writes);
   await assertHealthy();
+});
+
+test('el botón y el menú llevan la terminal a la carpeta', async () => {
+  const button = ui.page.locator('.explorer-cd-btn');
+  assert.equal(await button.isVisible(), false, 'oculto si el panel y la terminal coinciden');
+  await ui.page.click(folder('proyecto'));
+  await eventually((x) => x.explorer.includes('Cargo.toml'));
+  await button.click();
+  let s = await eventually((x) => x.cwd === '/home/demo/proyecto');
+  assert.equal(s.tabs[0].name, 'proyecto');
+  assert.ok(s.explorer.includes('Cargo.toml'));
+  assert.equal(await button.isVisible(), false);
+
+  await ui.page.click(folder('src'), { button: 'right' });
+  await ui.page.click('.ctx-item[data-action="open-in-terminal"]');
+  await eventually((x) => x.cwd === '/home/demo/proyecto/src' && x.explorer.includes('main.rs'));
+  await assertHealthy();
+});
+
+test('un comando no mueve el panel; un cd sí', async () => {
+  await ui.page.click(folder('proyecto'));
+  await eventually((x) => x.explorer.includes('Cargo.toml'));
+  await ui.run('echo hola');
+  await eventually((x) => x.terminal.includes('hola'));
+  await ui.page.waitForTimeout(200);
+  assert.ok((await ui.snapshot()).explorer.includes('Cargo.toml'));
+  await ui.run('cd "Café Divergente"');
+  await eventually((x) => x.explorer.includes('menú.md'));
+  await assertHealthy();
+});
+
+test('crear un archivo y buscar usan la carpeta del panel, aunque la terminal esté en otra', async () => {
+  await ui.run('cd "Café Divergente"');
+  await eventually((x) => x.explorer.includes('menú.md'));
+  await ui.page.click('.explorer-bc-segment[data-path="/home/demo"]');
+  await eventually((x) => x.explorer.includes('proyecto'));
+  await ui.page.click(folder('proyecto'));
+  await eventually((x) => x.explorer.includes('Cargo.toml'));
+  await ui.page.click(folder('Cargo.toml'), { button: 'right' });
+  await ui.page.click('.ctx-item[data-action="new-file"]');
+  await ui.page.keyboard.type('nuevo.txt');
+  await ui.page.keyboard.press('Enter');
+  await eventually((x) => x.explorer.includes('nuevo.txt'));
+  await ui.page.keyboard.press('Control+p');
+  await ui.page.keyboard.type('main');
+  await ui.page.waitForSelector('.fs-result[data-name="main.rs"]', { timeout: 3000 });
+  await assertHealthy();
+});
+
+test('cada pestaña recuerda la carpeta abierta en su panel', async () => {
+  await ui.page.click(folder('proyecto'));
+  await eventually((x) => x.explorer.includes('Cargo.toml'));
+  await ui.page.keyboard.press('Control+t');
+  await eventually((x) => x.tabs.length === 2 && x.explorer.includes('notas.md'));
+  await ui.page.locator('.tab-name').first().click();
+  await eventually((x) => x.explorer.includes('Cargo.toml'));
+  await assertHealthy();
+});
+
+test('el doble clic abre una sola carpeta', async () => {
+  // "dentro" queda justo donde estaba "A primera".
+  await ui.page.evaluate(() => { window.__mock.addDir('A primera', { dentro: { fondo: {} } }); dirCache.clear(); return loadDirectory('/home/demo'); });
+  await ui.page.click(folder('A primera'), { clickCount: 2, delay: 60 });
+  await ui.page.waitForTimeout(300);
+  assert.deepEqual((await ui.snapshot()).explorer, ['..', 'dentro']);
+});
+
+test('se puede salir de una carpeta que no se puede leer', async () => {
+  await ui.page.evaluate(() => {
+    const { invoke } = window.__TAURI__;
+    window.__TAURI__.invoke = (command, args) => (command === 'list_directory' && args.path.endsWith('/proyecto')
+      ? Promise.reject('Permission denied') : invoke(command, args));
+  });
+  await ui.page.click(folder('proyecto'));
+  await ui.page.waitForSelector('text=Permission denied');
+  await ui.page.click(folder('..'));
+  await eventually((x) => x.explorer.includes('notas.md'));
 });
 
 // Las pruebas con `todo` describen errores reales que siguen en la app. Fallan sin
@@ -84,17 +185,20 @@ test('el nombre de una carpeta no puede ejecutar comandos al abrirla', async () 
 
   // Explorador
   await show('$(whoami)');
-  await ui.page.click('.explorer-item[data-name="$(whoami)"]');
+  await ui.page.click('.explorer-item[data-name="$(whoami)"]', { button: 'right' });
+  await ui.page.click('.ctx-item[data-action="open-in-terminal"]');
   assert.equal(await lastWrite(), "cd '/home/demo/$(whoami)'\r");
+  await eventually((s) => s.cwd === '/home/demo/$(whoami)');
   await ui.run('cd /home/demo');
-  await eventually((s) => s.explorer.includes('$(whoami)'));
+  await eventually((s) => s.cwd === '/home/demo' && s.explorer.includes('$(whoami)'));
 
-  // Menú de la ruta
-  await ui.page.click('.explorer-bc-segment[data-dropdown="true"]');
-  await ui.page.click('.explorer-bc-dropdown-item[data-path="/home/demo/$(whoami)"]');
+  // Botón de la barra
+  await ui.page.click('.explorer-item[data-name="$(whoami)"]');
+  await ui.page.click('.explorer-cd-btn');
   assert.equal(await lastWrite(), "cd '/home/demo/$(whoami)'\r");
+  await eventually((s) => s.cwd === '/home/demo/$(whoami)');
   await ui.run('cd /home/demo');
-  await eventually((s) => s.explorer.includes('$(whoami)'));
+  await eventually((s) => s.cwd === '/home/demo' && s.explorer.includes('$(whoami)'));
 
   // Buscador de archivos: abrir y pegar la ruta
   for (const [key, expected] of [['Enter', "\x15cd '/home/demo/$(whoami)'\r"], ['Control+Enter', "'/home/demo/$(whoami)'"]]) {
@@ -109,7 +213,8 @@ test('el nombre de una carpeta no puede ejecutar comandos al abrirla', async () 
   // Un Ctrl+C dentro del nombre cancelaría las comillas: no se envía nada.
   await show('a\x03whoami');
   const before = (await ui.mock()).writes.length;
-  await ui.page.locator('.explorer-item', { hasText: 'whoami' }).last().click();
+  await ui.page.locator('.explorer-item', { hasText: 'whoami' }).last().click({ button: 'right' });
+  await ui.page.click('.ctx-item[data-action="open-in-terminal"]');
   await ui.page.waitForTimeout(100);
   const sent = (await ui.mock()).writes.slice(before).map((w) => w.input);
   assert.ok(sent.every((input) => !input.includes('\x03')), JSON.stringify(sent));
