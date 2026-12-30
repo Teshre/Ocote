@@ -1,7 +1,8 @@
 // stats.js — Dashboard de estadísticas de uso (100% offline)
 //
 // Dos fuentes (ver stats.rs): historial del shell (top comandos all-time) +
-// log propio de Ocote (hora pico, % errores, comando más lento, días activos).
+// log propio de Ocote (% errores, comando más lento). La hora pico y los días
+// activos salen de ambas: el historial aporta los comandos que guardó con fecha.
 // El log crece a medida que usas Ocote; el historial está disponible desde ya.
 
 (function () {
@@ -72,8 +73,20 @@
     </div>`;
   }
 
+  // Dice de dónde sale la gráfica cuando incluye comandos del historial.
+  function historyNote(s) {
+    if (!s.history_dated || !s.history_since) return '';
+    const [y, m, d] = s.history_since.split('-').map(Number);
+    const since = new Date(y, m - 1, d)
+      .toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
+    const count = s.history_dated === 1
+      ? '1 comando de tu historial' : `${s.history_dated.toLocaleString('es')} comandos de tu historial`;
+    return `<p class="stats-note">Incluye ${count}, desde el ${esc(since)}.</p>`;
+  }
+
   function render(s) {
     const hasLog      = s.log_total > 0;
+    const hasActivity = s.by_hour.some(n => n > 0);
     const successPct  = hasLog ? Math.round((s.log_success / s.log_total) * 100) : 0;
     const maxProg     = s.top_programs[0]?.count || 0;
     const maxCmd      = s.top_commands[0]?.count || 0;
@@ -116,13 +129,13 @@
 
       <div class="stats-section">
         <h3>Actividad por hora del día</h3>
-        ${hasLog ? hourChart(s.by_hour) : emptyLog()}
+        ${hasActivity ? hourChart(s.by_hour) + historyNote(s) : emptyLog()}
       </div>
 
-      ${hasLog ? `
+      ${hasActivity ? `
       <div class="stats-mini-row">
-        <div class="stat-mini"><span class="stat-mini-val ok">${s.log_success}</span><span class="stat-mini-label">exitosos</span></div>
-        <div class="stat-mini"><span class="stat-mini-val err">${s.log_error}</span><span class="stat-mini-label">con error</span></div>
+        ${hasLog ? `<div class="stat-mini"><span class="stat-mini-val ok">${s.log_success}</span><span class="stat-mini-label">exitosos</span></div>
+        <div class="stat-mini"><span class="stat-mini-val err">${s.log_error}</span><span class="stat-mini-label">con error</span></div>` : ''}
         <div class="stat-mini"><span class="stat-mini-val">${s.active_days}</span><span class="stat-mini-label">días activos</span></div>
         ${s.slowest ? `<div class="stat-mini stat-mini--wide"><span class="stat-mini-val">${s.slowest.duration_secs}s</span><span class="stat-mini-label">más lento: ${esc(s.slowest.command.slice(0, 28))}</span></div>` : ''}
       </div>` : ''}

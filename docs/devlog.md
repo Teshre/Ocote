@@ -110,7 +110,7 @@ El patrón "JSON fuente de verdad → archivos por-shell → env var sourceada" 
 
 ### Pendiente / a futuro
 
-- Verificar que `stats.rs::parse_shell_history` lea el formato `: <epoch>:0;cmd` de `EXTENDED_HISTORY` (zsh) para aprovechar los timestamps nuevos en las métricas.
+- ~~Verificar que `stats.rs` lea el formato con fecha de `EXTENDED_HISTORY` (zsh).~~ Hecho: también bash y fish, combinado con el log propio.
 - i18n de la tab Shell (hoy en español, igual que la tab Aliases).
 - Indicador de shell por pestaña; abrir una pestaña con un shell específico (por-pestaña).
 
