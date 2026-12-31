@@ -41,6 +41,18 @@ pub fn open_db(path: &Path) -> rusqlite::Result<Connection> {
          CREATE INDEX IF NOT EXISTS idx_log_ts      ON command_log(ts);
          CREATE INDEX IF NOT EXISTS idx_log_program ON command_log(program);",
     )?;
+    // `timed` = 1: la duración se midió desde que el comando empezó. Hasta la
+    // v1.0.2 se medía desde que aparecía el prompt, así que incluía el tiempo que
+    // la terminal pasó sin usarse (un `ls` podía "durar" días). Esas filas quedan
+    // en 0: su hora de fin sirve, su duración no.
+    let has_timed: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('command_log') WHERE name = 'timed')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has_timed {
+        conn.execute_batch("ALTER TABLE command_log ADD COLUMN timed INTEGER NOT NULL DEFAULT 0;")?;
+    }
     Ok(conn)
 }
 
@@ -66,7 +78,7 @@ pub struct Stats {
     pub top_programs: Vec<CountItem>,
     pub top_commands: Vec<CountItem>,
     pub shell: String,
-    pub history_dated: usize,          // comandos del historial que traen fecha
+    pub history_dated: usize,          // comandos del historial con fecha confiable
     pub history_since: Option<String>, // fecha local del más antiguo (AAAA-MM-DD)
     // ── Desde el log propio de Ocote ──
     pub log_total: i64,
@@ -107,8 +119,8 @@ pub fn log_command(
 
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     conn.execute(
-        "INSERT INTO command_log (command, program, exit_code, duration_secs, ts, cwd)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO command_log (command, program, exit_code, duration_secs, ts, cwd, timed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)",
         rusqlite::params![trimmed, program, exit_code, duration_secs, ts, cwd],
     )
     .map_err(|e| e.to_string())?;
@@ -152,23 +164,10 @@ pub fn get_stats(state: tauri::State<StatsState>) -> Result<Stats, String> {
     let log_success = log_total - log_error;
 
     // Comando más lento registrado
-    let slowest = conn
-        .query_row(
-            "SELECT command, duration_secs FROM command_log ORDER BY duration_secs DESC LIMIT 1",
-            [],
-            |r| {
-                Ok(SlowItem {
-                    command: r.get(0)?,
-                    duration_secs: r.get(1)?,
-                })
-            },
-        )
-        .ok()
-        // Ignorar comandos triviales (duración 0) — no aportan
-        .filter(|s| s.duration_secs > 0);
+    let slowest = slowest(&conn);
 
     // Hora y días: historial con fecha + log de Ocote
-    let dates: Vec<i64> = entries.iter().filter_map(|e| e.ts).collect();
+    let dates = reliable_dates(&entries);
     let activity = activity(&conn, &dates).map_err(|e| e.to_string())?;
 
     Ok(Stats {
@@ -190,6 +189,40 @@ pub fn get_stats(state: tauri::State<StatsState>) -> Result<Stats, String> {
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+/// Comando más lento, solo entre los que tienen la duración bien medida.
+fn slowest(conn: &Connection) -> Option<SlowItem> {
+    conn.query_row(
+        // Duración 0: comandos triviales, no aportan
+        "SELECT command, duration_secs FROM command_log
+         WHERE timed = 1 AND duration_secs > 0
+         ORDER BY duration_secs DESC LIMIT 1",
+        [],
+        |r| Ok(SlowItem { command: r.get(0)?, duration_secs: r.get(1)? }),
+    )
+    .ok()
+}
+
+/// Desde cuántos comandos en el mismo segundo la fecha se considera inventada.
+const SAME_SECOND_LIMIT: usize = 10;
+
+/// Fechas del historial que indican cuándo se usó cada comando.
+///
+/// Al activar las fechas en un historial que no las tenía, zsh les pone a TODAS
+/// las líneas antiguas la hora en que lo leyó. Cientos de comandos quedan en el
+/// mismo segundo y la gráfica muestra una sola barra. Nadie escribe tantos
+/// comandos en un segundo, así que esas fechas se descartan.
+fn reliable_dates(entries: &[HistoryEntry]) -> Vec<i64> {
+    let mut per_second: HashMap<i64, usize> = HashMap::new();
+    for ts in entries.iter().filter_map(|e| e.ts) {
+        *per_second.entry(ts).or_insert(0) += 1;
+    }
+    entries
+        .iter()
+        .filter_map(|e| e.ts)
+        .filter(|ts| per_second[ts] < SAME_SECOND_LIMIT)
+        .collect()
+}
+
 struct Activity {
     by_hour: Vec<i64>,
     active_days: i64,
@@ -199,8 +232,10 @@ struct Activity {
 /// Combina las fechas del historial con el log de Ocote.
 ///
 /// Un comando ejecutado en Ocote suele estar en los DOS lados. El historial
-/// guarda cuándo EMPEZÓ y el log cuándo TERMINÓ, así que se compara contra
-/// `ts - duration_secs`, con 2 segundos de margen por el redondeo.
+/// guarda cuándo EMPEZÓ y el log cuándo TERMINÓ, así que se busca una fecha del
+/// historial entre `ts - duration_secs` y `ts`, con 2 segundos de margen por el
+/// redondeo. En las filas viejas (`timed` = 0) ese rango empieza cuando apareció
+/// el prompt, y el comando empezó en algún punto de él.
 fn activity(conn: &Connection, history: &[i64]) -> rusqlite::Result<Activity> {
     // Tablas temporales: viven en esta conexión y no se guardan en stats.db.
     // SQLite ya sabe convertir a hora local, y así no hace falta otra crate.
@@ -222,10 +257,11 @@ fn activity(conn: &Connection, history: &[i64]) -> rusqlite::Result<Activity> {
         "CREATE INDEX temp.idx_history_ts ON history_ts(ts);
          INSERT INTO temp.activity_ts SELECT ts FROM temp.history_ts;
          INSERT INTO temp.activity_ts
-             SELECT l.ts - l.duration_secs FROM command_log l
+             SELECT CASE WHEN l.timed = 1 THEN l.ts - l.duration_secs ELSE l.ts END
+             FROM command_log l
              WHERE NOT EXISTS (
                  SELECT 1 FROM temp.history_ts h
-                 WHERE h.ts BETWEEN l.ts - l.duration_secs - 2 AND l.ts - l.duration_secs + 2
+                 WHERE h.ts BETWEEN l.ts - l.duration_secs - 2 AND l.ts + 2
              );",
     )?;
     tx.commit()?;
@@ -432,8 +468,8 @@ mod tests {
 
     fn log(conn: &Connection, end: i64, duration: i64) {
         conn.execute(
-            "INSERT INTO command_log (command, program, exit_code, duration_secs, ts)
-             VALUES ('x', 'x', 0, ?1, ?2)",
+            "INSERT INTO command_log (command, program, exit_code, duration_secs, ts, timed)
+             VALUES ('x', 'x', 0, ?1, ?2, 1)",
             [duration, end],
         )
         .unwrap();
@@ -493,5 +529,52 @@ mod tests {
         let a = activity(&conn, &[]).unwrap();
         assert_eq!((a.by_hour.iter().sum::<i64>(), a.active_days), (1, 1));
         assert_eq!(a.history_since, None);
+    }
+
+    #[test]
+    fn descarta_la_fecha_que_zsh_repite_en_las_lineas_antiguas() {
+        // Lo que escribe zsh 5.9 al guardar con EXTENDED_HISTORY un historial sin fechas.
+        let mut text: String = (0..1200).map(|i| format!(": 1700000000:0;viejo {i}\n")).collect();
+        // Fechas reales, con dos comandos en el mismo segundo.
+        text.push_str(": 1700090000:0;ls\n: 1700090000:0;pwd\n: 1700180000:4;make\n");
+        let entries = parse_history("zsh", &text);
+        assert_eq!(entries.len(), 1203); // siguen contando en los totales
+        assert_eq!(reliable_dates(&entries), vec![1700090000, 1700090000, 1700180000]);
+    }
+
+    #[test]
+    fn una_base_anterior_conserva_sus_filas_pero_no_sus_duraciones() {
+        let dir = std::env::temp_dir().join(format!("ocote-stats-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("stats.db");
+        let _ = std::fs::remove_file(&path);
+        let end = 1700000000;
+        {
+            // Esquema de la v1.0.2, con un `ls` tras 9 días de prompt abierto.
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(
+                "CREATE TABLE command_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, command TEXT NOT NULL,
+                    program TEXT NOT NULL, exit_code INTEGER NOT NULL,
+                    duration_secs INTEGER NOT NULL, ts INTEGER NOT NULL, cwd TEXT);
+                 INSERT INTO command_log (command, program, exit_code, duration_secs, ts)
+                 VALUES ('ls', 'ls', 0, 824964, 1700000000);",
+            )
+            .unwrap();
+        }
+        let conn = open_db(&path).unwrap();
+        assert!(slowest(&conn).is_none());
+        // Está en el historial con su hora real: cuenta una sola vez.
+        let a = activity(&conn, &[end]).unwrap();
+        assert_eq!(a.by_hour.iter().sum::<i64>(), 1);
+        // Sin historial se ubica cuando terminó, no 9 días antes.
+        let hour_of = |a: Activity| a.by_hour.iter().position(|n| *n == 1);
+        assert_eq!(hour_of(activity(&conn, &[]).unwrap()), hour_of(a));
+
+        log(&conn, end + 500, 90);
+        assert_eq!(slowest(&conn).unwrap().duration_secs, 90);
+        drop(conn);
+        assert!(open_db(&path).is_ok()); // abrir de nuevo no repite la migración
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

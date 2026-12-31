@@ -2823,14 +2823,14 @@ button:focus-visible {
   justify-content: space-between;
   margin-top: 6px;
   font-size: 10px;
-  color: var(--text-dim);
+  color: var(--text-secondary);
   font-family: var(--font-mono);
 }
 
 .stats-note {
   margin-top: 8px;
   font-size: 11px;
-  color: var(--text-dim);
+  color: var(--text-secondary);
 }
 
 /* Métricas mini (éxito/error/días/lento) */

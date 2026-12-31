@@ -84,6 +84,11 @@ if contains -- "$OCOTE_PROMPT_PRESET" pill block minimal ribbon rail
         printf '\e]133;A\a'
     end
 
+    # OSC 133 B justo antes de ejecutar: de ahí se mide la duración.
+    function _ocote_preexec --on-event fish_preexec
+        printf '\e]133;B\a'
+    end
+
     # fish redibuja el prompt en cada tecla; un fish_right_prompt vacío evita
     # que quede basura de un prompt previo del usuario.
     function fish_right_prompt

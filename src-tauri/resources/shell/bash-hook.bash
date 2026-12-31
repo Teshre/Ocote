@@ -89,6 +89,9 @@ _ocote_precmd() {
     "$cwd" "$branch" "${dirty:-0}" "$(date +%H:%M)" "$_ocote_last_ec"
 }
 PROMPT_COMMAND='_ocote_precmd'
+# OSC 133 B justo antes de ejecutar: de ahí se mide la duración. bash 3.2 (el de
+# macOS) ignora PS0; ahí el frontend usa la hora del Enter.
+PS0="${PS0}"$'\e]133;B\a'
 
 # ── Carpeta abierta en el panel lateral ──────────────────────────────────────
 # Ocote escribe la ruta en $OCOTE_CD_FILE y envía una secuencia que ninguna tecla

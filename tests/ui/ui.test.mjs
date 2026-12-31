@@ -380,10 +380,26 @@ test('Estadísticas usa las fechas del historial aunque Ocote no haya registrado
   await card.locator('.hour-bar.peak[title^="11:00"]').waitFor();
   const text = await card.innerText();
   assert.match(text, /Incluye 1\D?520 comandos de tu historial, desde el 2 de marzo de 2026/);
+  assert.match(text, /320 comandos del historial no tienen fecha real y no aparecen en la gráfica/);
   assert.match(text, /143\s+días activos/);
   assert.doesNotMatch(text, /exitosos|con error/, 'sin registro propio no hay tasa de éxito');
   await ui.page.keyboard.press('Escape');
   await eventually((s) => !s.open.includes('stats'));
+  await assertHealthy();
+});
+
+test('Estadísticas muestra el comando más lento en unidades legibles', async () => {
+  for (const [secs, expected] of [[45, '45 s'], [125, '2 min 5 s'], [3600, '1 h'], [824964, '9 d 13 h']]) {
+    await ui.page.evaluate((duration_secs) => Object.assign(window.__mock.state.stats, {
+      log_total: 1, log_success: 1, slowest: { command: 'make', duration_secs },
+    }), secs);
+    await ui.page.click('#stats-btn');
+    const card = ui.page.locator('.stat-mini--wide');
+    await card.waitFor();
+    assert.equal(await card.locator('.stat-mini-val').innerText(), expected);
+    await ui.page.keyboard.press('Escape');
+    await eventually((s) => !s.open.includes('stats'));
+  }
   await assertHealthy();
 });
 

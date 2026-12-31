@@ -86,6 +86,9 @@ function bindTerminalShell(term, shellId) {
 
   // Enviar input al PTY correcto
   term.onData((data) => {
+    // Enter en el prompt: empieza el comando. Solo el primero cuenta; los
+    // siguientes pueden ser respuestas al programa que ya corre.
+    if (data === '\r') commandStartTime ??= Date.now();
     updateCurrentInput(data, shellId);
     invoke('write_to_shell', { shellId, input: data }).catch(console.error);
   });
@@ -140,7 +143,6 @@ function bindTerminalShell(term, shellId) {
   // A: al final del PROMPT (después de ❯).
   //    Leemos el cursor SÍNCRONAMENTE: ❯ ya está escrito y el cursor sigue en su fila.
   //    Guardamos lastChevronRow para que 133 D lo use más adelante.
-  //    También marcamos el inicio del "ciclo de comando" para medir la duración.
   //
   // D;exitcode: precmd ha terminado (justo antes del siguiente prompt).
   //    Leemos endAbsRow SÍNCRONAMENTE aquí — el cursor está al final del output
@@ -148,9 +150,10 @@ function bindTerminalShell(term, shellId) {
   //    Si esperásemos al rAF, el write() habría terminado y el cursor estaría
   //    en la fila del nuevo ❯ — demasiado tarde (race condition).
 
-  // Timestamp del último OSC 133 A — para calcular la duración del comando.
-  // Incluye el tiempo de tipeo, pero para comandos largos (builds, deploys)
-  // es despreciable (ej. 3s de tipeo en un build de 2 minutos → 2m 3s).
+  // Hora en que empezó el comando; null mientras el shell espera en su prompt.
+  // La pone OSC 133 B, justo antes de ejecutar. PowerShell y bash 3.2 (el de
+  // macOS) no lo emiten: ahí queda la hora del Enter. NO medir desde 133 A: el
+  // prompt puede llevar días abierto y ese tiempo no es del comando.
   let commandStartTime = null;
 
   term.parser.registerOscHandler(133, (data) => {
@@ -159,10 +162,14 @@ function bindTerminalShell(term, shellId) {
     // (comando terminó) NO hay una app de primer plano corriendo.
     term._ocoteHas133 = true;
     if (data === 'A' || data[0] === 'D') term._ocoteCmdRunning = false;
-    // B (zsh): empieza un comando, también si vino del historial.
-    if (data === 'B') term._ocoteCmdRunning = true;
+    // B: empieza un comando, también si vino del historial.
+    if (data === 'B') {
+      term._ocoteCmdRunning = true;
+      commandStartTime = Date.now();
+    }
     promptNotReady();
     if (data === 'A') {
+      commandStartTime = null;
       readyTimer = setTimeout(() => {
         term._ocotePromptReady = true;
         window.onShellPromptReady?.(shellId);
@@ -172,9 +179,6 @@ function bindTerminalShell(term, shellId) {
     if (data === 'A' && lastPromptMeta) {
       const meta = lastPromptMeta;
       lastPromptMeta = null;
-
-      // Marcar inicio del ciclo de comando (A = prompt listo, usuario va a escribir)
-      commandStartTime = Date.now();
 
       // Leer el cursor SÍNCRONAMENTE: 133 A va después de ❯, así que ya está en su
       // fila. En el rAF, si varios comandos terminan antes del siguiente frame (o la
