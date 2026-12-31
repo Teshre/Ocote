@@ -433,6 +433,8 @@ function updateCdHereButton() {
 
 // ── Breadcrumb inferior ─────────────────────────────────────────────────
 
+let _breadcrumbHtml = '';
+
 function renderBreadcrumb(path) {
     if (!explorerBreadcrumb) return;
     
@@ -460,6 +462,9 @@ function renderBreadcrumb(path) {
         }
     }
     
+    // El panel se redibuja solo. Reemplazar botones iguales pierde el clic en curso.
+    if (html === _breadcrumbHtml) return;
+    _breadcrumbHtml = html;
     explorerBreadcrumb.innerHTML = html;
     
     explorerBreadcrumb.querySelectorAll('.explorer-bc-segment').forEach(btn => {

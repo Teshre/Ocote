@@ -14,6 +14,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 ### Corregido
 - **Los nombres largos usan todo el ancho del panel lateral.** Antes se cortaban a 22 letras aunque el
   panel fuera más ancho.
+- Un clic en la ruta de arriba ya no se pierde si el panel se actualiza en ese momento.
 
 ## [1.1.0] — 2026-12-30 — Navegar sin escribir `cd`, vista previa por pestaña y búsqueda corregida
 

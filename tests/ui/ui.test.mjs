@@ -85,6 +85,15 @@ test('navegar en el panel mueve la terminal sin escribir en ella', async () => {
   await assertHealthy();
 });
 
+test('el menú de la ruta abre aunque el panel se actualice a mitad del clic', async () => {
+  const { x, y, width, height } = await ui.page.locator('.explorer-bc-segment[data-dropdown="true"]').boundingBox();
+  await ui.page.mouse.move(x + width / 2, y + height / 2);
+  await ui.page.mouse.down();
+  await ui.page.evaluate(() => window._explorerRefresh());
+  await ui.page.mouse.up();
+  await ui.page.waitForSelector('.explorer-bc-dropdown-item', { timeout: 2000 });
+});
+
 test('con un programa corriendo la terminal no se mueve; el botón la lleva después', async () => {
   const button = ui.page.locator('.explorer-cd-btn');
   await ui.run('tui');
@@ -453,6 +462,11 @@ test('la vista previa ajusta todos los paneles divididos', async () => {
   await ui.page.click('#split-col-btn');
   await eventually((s) => s.panes === 2);
   const cols = () => ui.page.evaluate(() => window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols));
+  // Mientras se divide, el panel nuevo mide la mitad por un instante.
+  await ui.page.waitForFunction(() => {
+    const [a, b] = window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols);
+    return a === b;
+  });
   const before = await cols();
   await ui.page.click(folder('notas.md'));
   await ui.page.waitForTimeout(500);
