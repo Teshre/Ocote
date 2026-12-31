@@ -73,15 +73,40 @@
     </div>`;
   }
 
-  // Dice de dónde sale la gráfica cuando incluye comandos del historial.
+  // 45 → "45 s", 125 → "2 min 5 s", 824964 → "9 d 13 h"
+  function duration(secs) {
+    const units = [['d', 86400], ['h', 3600], ['min', 60], ['s', 1]];
+    const first = Math.max(units.findIndex(([, size]) => secs >= size), 0);
+    let rest = secs;
+    return units.slice(first, first + 2).map(([unit, size]) => {
+      const n = Math.floor(rest / size);
+      rest %= size;
+      return n ? `${n} ${unit}` : '';
+    }).filter(Boolean).join(' ');
+  }
+
+  // Dice de dónde sale la gráfica y qué comandos del historial quedan fuera.
   function historyNote(s) {
+    const notes = [datedNote(s), undatedNote(s)].filter(Boolean).join(' ');
+    return notes && `<p class="stats-note">${notes}</p>`;
+  }
+
+  function undatedNote(s) {
+    const n = s.history_total - s.history_dated;
+    if (n <= 0) return '';
+    return n === 1
+      ? '1 comando del historial no tiene fecha real y no aparece en la gráfica.'
+      : `${n.toLocaleString('es')} comandos del historial no tienen fecha real y no aparecen en la gráfica.`;
+  }
+
+  function datedNote(s) {
     if (!s.history_dated || !s.history_since) return '';
     const [y, m, d] = s.history_since.split('-').map(Number);
     const since = new Date(y, m - 1, d)
       .toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
     const count = s.history_dated === 1
       ? '1 comando de tu historial' : `${s.history_dated.toLocaleString('es')} comandos de tu historial`;
-    return `<p class="stats-note">Incluye ${count}, desde el ${esc(since)}.</p>`;
+    return `Incluye ${count}, desde el ${esc(since)}.`;
   }
 
   function render(s) {
@@ -137,7 +162,7 @@
         ${hasLog ? `<div class="stat-mini"><span class="stat-mini-val ok">${s.log_success}</span><span class="stat-mini-label">exitosos</span></div>
         <div class="stat-mini"><span class="stat-mini-val err">${s.log_error}</span><span class="stat-mini-label">con error</span></div>` : ''}
         <div class="stat-mini"><span class="stat-mini-val">${s.active_days}</span><span class="stat-mini-label">días activos</span></div>
-        ${s.slowest ? `<div class="stat-mini stat-mini--wide"><span class="stat-mini-val">${s.slowest.duration_secs}s</span><span class="stat-mini-label">más lento: ${esc(s.slowest.command.slice(0, 28))}</span></div>` : ''}
+        ${s.slowest ? `<div class="stat-mini stat-mini--wide"><span class="stat-mini-val">${duration(s.slowest.duration_secs)}</span><span class="stat-mini-label">más lento: ${esc(s.slowest.command.slice(0, 28))}</span></div>` : ''}
       </div>` : ''}
 
       <p class="stats-foot">🔒 Tu historial y tus comandos nunca salen de tu máquina. Sin IA, sin red.</p>
