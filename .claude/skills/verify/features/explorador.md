@@ -23,6 +23,8 @@ Formatos: texto y código (UTF-8, UTF-16 y Windows-1252, hasta 10 MB), RTF como 
 
 Los hooks de zsh, bash, fish y PowerShell se prueban con shells reales en `tests/ui/silent-cd.test.mjs`. Si tocas `src-tauri/resources/shell/`, ejecútalo con los cuatro instalados.
 
+Eliminar: clic derecho y `.ctx-item[data-action="delete"]`. El aviso empieza en Cancelar (`.ocote-confirm-cancel`) y Enter activa el botón marcado; Tab pasa a Eliminar.
+
 ## Qué suele confundir
 - HEIC y TIFF dependen del sistema: Chromium no los abre, así que aquí siempre sale el aviso.
 - Los módulos de pdf.js llevan extensión `.js`: con `.mjs` se sirven con un tipo que el navegador rechaza.

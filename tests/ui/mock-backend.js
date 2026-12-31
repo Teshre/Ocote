@@ -222,6 +222,8 @@
     read_text_file: ({ path, shellId }) => { guard('read_text_file', path, shellId); return lookup(path); },
     create_file: ({ path, shellId }) => { guard('create_file', path, shellId); lookup(parentOf(path))[nameOf(path)] = ''; },
     create_directory: ({ path, shellId }) => { guard('create_directory', path, shellId); lookup(parentOf(path))[nameOf(path)] = {}; },
+    delete_item: ({ path, shellId }) => { guard('delete_item', path, shellId); delete lookup(parentOf(path))[nameOf(path)]; },
+    delete_item_recursive: ({ path, shellId }) => { guard('delete_item_recursive', path, shellId); delete lookup(parentOf(path))[nameOf(path)]; },
     count_dir_entries: ({ path }) => Object.keys(lookup(path)).length,
     search_files: ({ base, query, shellId }) => { guard('search_files', base, shellId); return search(base, query); },
     get_suggestions: ({ prefix }) => ckb.filter((c) => c.name.startsWith(prefix)),

@@ -28,6 +28,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 - Los mensajes de la vista previa siguen el idioma elegido.
 
 ### Corregido
+- **Enter ya no elimina un archivo o carpeta cuando el botón marcado es Cancelar.** Ahora activa el botón
+  marcado; con Tab se pasa a Eliminar. También aplica al restaurar la configuración del shell.
 - **En Windows, Ctrl+V pega también dentro de WSL, ssh y otros programas**, con el mismo aviso. Antes solo
   funcionaba en PowerShell. La lista de atajos ahora incluye Pegar.
 - **Un texto pegado ya no puede traer teclas ocultas.** Con ellas, un texto copiado de una página podía

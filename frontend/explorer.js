@@ -600,7 +600,7 @@ function handleClick(e) {
 // Uso:  if (await ocoteConfirm('¿Eliminar "foo"?')) { ... }
 
 // `detail`: texto largo que se muestra aparte, con scroll (lo que se va a pegar).
-// `focusOk`: enfoca el botón principal; Enter activa el botón enfocado.
+// `focusOk`: enfoca el botón principal en vez de Cancelar.
 function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true, detail = '', focusOk = false } = {}) {
     return new Promise((resolve) => {
         // ── Backdrop — igual que settings overlay ──────────────────────────
@@ -650,6 +650,11 @@ function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true, detai
                 .ocote-confirm-cancel:hover {
                     background: var(--hover-bg);
                     color: var(--text-primary);
+                }
+                /* :focus-visible no marca el botón si el diálogo se abrió con el ratón. */
+                .ocote-confirm-cancel:focus, .ocote-confirm-ok:focus {
+                    outline: 2px solid var(--focus-ring);
+                    outline-offset: 2px;
                 }
                 .ocote-confirm-ok {
                     padding: 6px 16px;
@@ -721,7 +726,16 @@ function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true, detai
 
         const onKey = (e) => {
             if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
-            if (e.key === 'Enter' && !focusOk) { e.stopPropagation(); finish(true); }
+            // Enter no se maneja aquí: el navegador activa el botón enfocado.
+            // Tab se mueve a mano para no salir del diálogo y porque macOS se
+            // salta los botones si la navegación por teclado está desactivada.
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                const items = [...box.querySelectorAll('button, [tabindex]')];
+                const step = e.shiftKey ? -1 : 1;
+                const from = items.indexOf(document.activeElement);
+                items[(from + step + items.length) % items.length].focus();
+            }
         };
 
         btnCancel.addEventListener('click', () => finish(false));
