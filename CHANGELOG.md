@@ -15,6 +15,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 - Las imágenes y los PDF se abren hasta 50 MB. Antes una foto de más de 10 MB no se podía ver.
 - Si una imagen no se puede mostrar, la vista previa lo dice, en vez de dejar un ícono roto.
 - La vista previa se cierra al cambiar de carpeta.
+- Los archivos binarios se identifican como tales, en vez de sugerir abrirlos en un editor de texto.
 - Los mensajes de la vista previa siguen el idioma elegido.
 
 ## [1.1.0] — 2026-12-30 — Navegar sin escribir `cd`, vista previa por pestaña y búsqueda corregida
