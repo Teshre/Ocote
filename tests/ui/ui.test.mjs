@@ -87,6 +87,22 @@ test('navegar en el panel mueve la terminal sin escribir en ella', async () => {
   await assertHealthy();
 });
 
+test('un clic mientras el prompt termina de dibujarse también mueve la terminal', async () => {
+  const waiting = await ui.page.evaluate(async () => {
+    const id = window.ocoteActiveShellId;
+    const { term } = window.TAB_MANAGER.getTab(id);
+    while (!term._ocotePromptReady) await new Promise((r) => setTimeout(r));
+    window.__TAURI__.invoke('write_to_shell', { shellId: id, input: 'ls\r' });
+    while (term._ocotePromptReady) await new Promise((r) => setTimeout(r));
+    document.querySelector('.explorer-item[data-name="proyecto"]').click();
+    return !term._ocotePromptReady;
+  });
+  assert.ok(waiting, 'el clic llegó antes de que el prompt estuviera listo');
+  await eventually((s) => s.cwd === '/home/demo/proyecto' && s.explorer.includes('README.md'));
+  assert.deepEqual((await ui.mock()).silentCds, ['/home/demo/proyecto']);
+  await assertHealthy();
+});
+
 test('el menú de la ruta abre aunque el panel se actualice a mitad del clic', async () => {
   const { x, y, width, height } = await ui.page.locator('.explorer-bc-segment[data-dropdown="true"]').boundingBox();
   await ui.page.mouse.move(x + width / 2, y + height / 2);

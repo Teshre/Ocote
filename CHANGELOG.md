@@ -33,6 +33,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
   nuevo se marcaba como parte de la búsqueda.
 - **Los nombres largos usan todo el ancho del panel lateral.** Antes se cortaban a 22 letras aunque el
   panel fuera más ancho.
+- Abrir una carpeta justo cuando termina un comando también mueve la terminal. Antes el panel cambiaba y
+  la terminal se quedaba en la carpeta anterior.
 - Un clic en la ruta de arriba ya no se pierde si el panel se actualiza en ese momento.
 
 ## [1.1.0] — 2026-12-30 — Navegar sin escribir `cd`, vista previa por pestaña y búsqueda corregida
