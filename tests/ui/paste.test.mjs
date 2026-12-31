@@ -93,6 +93,12 @@ for (const { shell, block, setup } of SHELLS) {
     const ui = await open(t, { shell });
     if (setup) { await ui.run(setup); await ui.run('echo listo'); await ui.until('listo'); }
 
+    // Mientras corre un comando el shell apaga el pegado en bloque; vuelve con el prompt.
+    const ready = () => ui.page.waitForFunction((on) => {
+      const { term } = window.TAB_MANAGER.getTab(window.ocoteActiveShellId);
+      return term._ocotePromptReady && term.modes.bracketedPasteMode === on;
+    }, block);
+    await ready();
     await ui.paste(TWO);
     if (!block) {
       assert.equal(await ui.warned(), true);
@@ -108,14 +114,17 @@ for (const { shell, block, setup } of SHELLS) {
     await ui.page.keyboard.press('Enter');
     await ui.until('uno');
     await ui.until('dos');
+    await ready();
 
     // Teclas ocultas que cerrarían o cancelarían el bloque.
     for (const [i, key] of ['\x1b[201~', '\x03'].entries()) {
       await ui.paste(`echo "a${key}"\necho oculto${i}\n`);
+      assert.equal(await ui.warned(), false);
       await ui.page.waitForTimeout(500);
       assert.ok(!(await ui.snapshot()).terminal.includes(`oculto${i}`), JSON.stringify(key));
       await ui.page.keyboard.press('Enter');
       await ui.until(`oculto${i}`);
+      await ready();
     }
   });
 }
