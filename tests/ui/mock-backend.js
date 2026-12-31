@@ -20,6 +20,10 @@
     'Café Divergente': { 'menú.md': '# Menú\n\nCafé de olla\n' },
     proyecto: {
       src: { 'main.rs': 'fn main() {\n    println!("hola");\n}\n' },
+      informes: {
+        'Monitoreo_de_medios_2026_enero.xlsx': '', 'Monitoreo_de_medios_2026_febrero.xlsx': '',
+        'script.py': 'print("hola")\n',
+      },
       'Cargo.toml': '[package]\nname = "demo"\n',
       'README.md': '# Demo\n',
     },

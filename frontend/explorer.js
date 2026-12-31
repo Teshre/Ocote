@@ -385,7 +385,7 @@ function renderEntries(entries, path, error = null) {
                  data-name="${escapeHtml(entry.name)}"
                  data-is-dir="${entry.is_dir}">
                 <span class="explorer-icon">${iconHtml}</span>
-                <span class="explorer-name" title="${escapeHtml(entry.name)}">${escapeHtml(truncateName(entry.name, 22))}</span>
+                <span class="explorer-name" title="${escapeHtml(entry.name)}">${escapeHtml(entry.name)}</span>
             </div>
         `;
     }
@@ -435,6 +435,8 @@ function updateCdHereButton() {
 
 // ── Breadcrumb inferior ─────────────────────────────────────────────────
 
+let _breadcrumbHtml = '';
+
 function renderBreadcrumb(path) {
     if (!explorerBreadcrumb) return;
     
@@ -462,6 +464,9 @@ function renderBreadcrumb(path) {
         }
     }
     
+    // El panel se redibuja solo. Reemplazar botones iguales pierde el clic en curso.
+    if (html === _breadcrumbHtml) return;
+    _breadcrumbHtml = html;
     explorerBreadcrumb.innerHTML = html;
     
     explorerBreadcrumb.querySelectorAll('.explorer-bc-segment').forEach(btn => {
@@ -1028,10 +1033,6 @@ function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
-}
-
-function truncateName(name, maxLen) {
-    return name.length <= maxLen ? name : name.substring(0, maxLen - 3) + '...';
 }
 
 // ── Sistema de íconos dinámicos v2 ──────────────────────────────────────

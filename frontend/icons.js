@@ -596,28 +596,22 @@ function getThemedIconHtml(filename, theme) {
 }
 
 /**
- * Cuadrado con etiqueta de texto (Brand: relleno sólido; Ember: outline + tinte).
+ * Etiqueta con el tipo de archivo (Brand: relleno sólido; Ember: outline + tinte).
  */
 function _buildLabelIcon(ext, col, outline) {
   const label    = ICON_LABELS[ext] || ext.toUpperCase().slice(0, 4) || '?';
-  const fontSize = label.length > 3 ? 4.8 : label.length > 2 ? 5.8 : label.length > 1 ? 7 : 9;
+  const fontSize = label.length > 3 ? 10 : label.length > 2 ? 11 : 12;
   // Texto oscuro sobre fondos claros (amarillo, blanco, etc.)
   const lightBg  = ['#f7df1e','#cbcb41','#eaed00','#89e051','#ffb13b','#b3d107','#f1c40f','#ffe953'].includes(col);
   const textCol  = outline ? col : (lightBg ? '#111' : '#fff');
 
-  if (outline) {
-    // Ember: borde + fill al 18%
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">` +
-      `<rect x="2" y="2" width="12" height="12" rx="2" fill="${col}" fill-opacity="0.18"/>` +
-      `<rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="${col}" stroke-width="1.2"/>` +
-      `<text x="8" y="11.5" text-anchor="middle" font-size="${fontSize}" font-weight="700" ` +
-      `font-family="'JetBrains Mono',monospace" fill="${textCol}">${_esc(label)}</text>` +
-      `</svg>`;
-  }
-  // Brand: relleno sólido
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">` +
-    `<rect x="2" y="2" width="12" height="12" rx="2" fill="${col}"/>` +
-    `<text x="8" y="11.5" text-anchor="middle" font-size="${fontSize}" font-weight="700" ` +
+  // Ember: borde + relleno al 18%. Brand: relleno sólido.
+  const box = outline
+    ? `fill="${col}" fill-opacity="0.18" stroke="${col}" stroke-width="1.2"`
+    : `fill="${col}"`;
+  return `<svg class="icon-label" xmlns="http://www.w3.org/2000/svg" width="28" height="18" viewBox="0 0 28 18">` +
+    `<rect x="1" y="1" width="26" height="16" rx="3" ${box}/>` +
+    `<text x="14" y="${9 + fontSize * 0.36}" text-anchor="middle" font-size="${fontSize}" font-weight="700" ` +
     `font-family="'JetBrains Mono',monospace" fill="${textCol}">${_esc(label)}</text>` +
     `</svg>`;
 }
@@ -695,15 +689,7 @@ function getIconHtmlForTheme(filename, theme) {
   }
 
   if (theme === 'badge') {
-    const col     = BRAND_COLORS[ext] || '#78909c';
-    const label   = ICON_LABELS[ext]  || ext.toUpperCase().slice(0, 4) || '···';
-    const lightBg = ['#f7df1e','#cbcb41','#eaed00','#89e051','#b3d107','#f1c40f','#ffe953'].includes(col);
-    const fg      = lightBg ? '#111' : '#fff';
-    const fs      = label.length > 3 ? 5 : label.length > 2 ? 6 : label.length > 1 ? 7.5 : 9;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="16" viewBox="0 0 20 16">` +
-      `<rect x="1" y="2" width="18" height="12" rx="2" fill="${col}"/>` +
-      `<text x="10" y="11" text-anchor="middle" font-size="${fs}" font-weight="700" ` +
-      `font-family="'JetBrains Mono',monospace" fill="${fg}">${_esc(label)}</text></svg>`;
+    return _buildLabelIcon(ext, BRAND_COLORS[ext] || '#78909c', false);
   }
 
   // seti — outline SVG (default)

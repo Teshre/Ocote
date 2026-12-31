@@ -67,7 +67,7 @@ test('navegar en el panel mueve la terminal sin escribir en ella', async () => {
   await ui.page.click(folder('proyecto'));
   await eventually((x) => x.explorer.includes('Cargo.toml'));
   await ui.page.click(folder('src'));
-  let s = await eventually((x) => x.explorer.includes('main.rs') && x.cwd === '/home/demo/proyecto/src');
+  let s = await eventually((x) => x.explorer.includes('main.rs') && x.cwd === '/home/demo/proyecto/src' && x.terminal[0] === '~/proyecto/src main');
   assert.deepEqual(s.terminal, ['~/proyecto/src main', '❯ a medias']);
   assert.equal(s.tabs[0].name, 'src');
   assert.equal(s.prompts.length, 1, 'el prompt nuevo reemplaza al anterior');
@@ -80,10 +80,20 @@ test('navegar en el panel mueve la terminal sin escribir en ella', async () => {
   await ui.page.click('.explorer-bc-dropdown-item[data-path="/home/demo/Café Divergente"]');
   await eventually((x) => x.explorer.includes('menú.md'));
   await ui.page.click(folder('..'));
-  s = await eventually((x) => x.explorer.includes('notas.md') && x.cwd === '/home/demo');
+  // El prompt se redibuja un momento después de que cambia el panel.
+  s = await eventually((x) => x.explorer.includes('notas.md') && x.cwd === '/home/demo' && x.terminal[0] === '~ main');
   assert.deepEqual(s.terminal, ['~ main', '❯ a medias']);
   assert.deepEqual(await terminalWrites(), writes);
   await assertHealthy();
+});
+
+test('el menú de la ruta abre aunque el panel se actualice a mitad del clic', async () => {
+  const { x, y, width, height } = await ui.page.locator('.explorer-bc-segment[data-dropdown="true"]').boundingBox();
+  await ui.page.mouse.move(x + width / 2, y + height / 2);
+  await ui.page.mouse.down();
+  await ui.page.evaluate(() => window._explorerRefresh());
+  await ui.page.mouse.up();
+  await ui.page.waitForSelector('.explorer-bc-dropdown-item', { timeout: 2000 });
 });
 
 test('con un programa corriendo la terminal no se mueve; el botón la lleva después', async () => {
@@ -367,6 +377,50 @@ test('un clic en un archivo abre la vista previa y deja el teclado en la termina
   await assertHealthy();
 });
 
+test('al ensanchar el panel los nombres largos se leen completos', async () => {
+  await ui.page.click(folder('proyecto'));
+  await ui.page.click(folder('informes'));
+  const name = ui.page.locator(folder('Monitoreo_de_medios_2026_febrero.xlsx')).locator('.explorer-name');
+  const isCut = () => name.evaluate((el) => el.scrollWidth > el.clientWidth);
+  assert.equal(await name.textContent(), 'Monitoreo_de_medios_2026_febrero.xlsx');
+  assert.equal(await isCut(), true);
+
+  const { x, y, width, height } = await ui.page.locator('#resizer-explorer').boundingBox();
+  await ui.page.mouse.move(x + width / 2, y + height / 2);
+  await ui.page.mouse.down();
+  await ui.page.mouse.move(x + 200, y + height / 2);
+  await ui.page.mouse.up();
+  assert.equal(await isCut(), false);
+  await assertHealthy();
+});
+
+test('el tipo de archivo se lee dentro del ícono', async () => {
+  await ui.page.click(folder('proyecto'));
+  await ui.page.click(folder('informes'));
+  for (const theme of ['brand', 'ember', 'badge']) {
+    await ui.page.evaluate((t) => {
+      localStorage.setItem('ocote_icon_theme', t);
+      window._explorerRefresh();
+    }, theme);
+    for (const file of ['script.py', 'Monitoreo_de_medios_2026_enero.xlsx']) {
+      const seen = await ui.page.locator(folder(file)).locator('.explorer-icon').evaluate((icon) => {
+        const label = icon.querySelector('text, .file-icon');
+        const svg = label.closest('svg');
+        const scale = svg ? svg.getBoundingClientRect().height / svg.viewBox.baseVal.height : 1;
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const box = (svg ?? label).getBoundingClientRect();
+        return {
+          size: parseFloat(getComputedStyle(label).fontSize) * scale,
+          fits: text.getBoundingClientRect().width <= box.width,
+        };
+      });
+      assert.ok(seen.size >= 10, `${theme}, ${file}: letra de ${seen.size}px`);
+      assert.ok(seen.fits, `${theme}, ${file}: la etiqueta se sale del ícono`);
+    }
+  }
+});
+
 test('hacer clic en el nombre que se está editando no abre el archivo', async () => {
   await ui.page.click(folder('notas.md'), { button: 'right' });
   await ui.page.click('.ctx-item[data-action="rename"]');
@@ -493,6 +547,8 @@ test('la vista previa ajusta todos los paneles divididos', async () => {
   await ui.page.click('#split-col-btn');
   await eventually((s) => s.panes === 2);
   const cols = () => ui.page.evaluate(() => window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols));
+  // El panel nuevo se mide primero a medio acomodar; apilados, los dos terminan con el mismo ancho.
+  await ui.page.waitForFunction(() => new Set(window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols)).size === 1);
   const before = await cols();
   await ui.page.click(folder('notas.md'));
   await ui.page.waitForTimeout(500);
