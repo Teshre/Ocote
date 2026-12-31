@@ -1,4 +1,5 @@
 // Lo que una persona ve y hace en Ocote, con el backend simulado.
+import fs from 'node:fs';
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { openOcote } from './harness.mjs';
@@ -435,8 +436,6 @@ test('cada pestaña conserva su propia vista previa', async () => {
   await ui.page.click(folder('a.txt'));
   await ui.page.waitForSelector('#preview-content .hljs');
   await ui.page.evaluate(() => { document.getElementById('preview-content').scrollTop = 900; });
-  await ui.run('cd ../proyecto');   // desde aquí el backend ya no dejaría leer a.txt
-
   await ui.page.click('#tab-new');
   await eventually((s) => s.tabs.length === 2 && !s.open.includes('preview'));
   await ui.page.click(folder('notas.md'));
@@ -457,6 +456,91 @@ test('cada pestaña conserva su propia vista previa', async () => {
   await ui.page.keyboard.press('Control+w');
   await eventually((s) => s.tabs.length === 1 && !s.open.includes('preview'));
   await assertHealthy();
+});
+
+test('la vista previa se cierra al cambiar de carpeta', async () => {
+  const closed = () => eventually((s) => !s.open.includes('preview'));
+  const open = async (name) => { await ui.page.click(folder(name)); await eventually((s) => s.open.includes('preview')); };
+
+  await open('notas.md');
+  await ui.run('ls');   // un comando que no cambia de carpeta la deja abierta
+  // Esperar el prompt nuevo: con el comando aún en curso, el clic no movería la terminal.
+  await eventually((s) => s.prompts.length === 2 && s.terminal.at(-1).trim() === '❯');
+  assert.ok((await ui.snapshot()).open.includes('preview'));
+  await ui.page.click(folder('proyecto'));
+  await closed();
+  await eventually((s) => s.cwd.endsWith('/proyecto') && s.explorer.includes('README.md'));
+  await open('README.md');
+  await ui.run('cd ..');
+  await closed();
+
+  // Enfocar otro panel dividido, que está en otra carpeta, no la cierra.
+  await eventually((s) => s.explorer.includes('notas.md'));
+  await open('notas.md');
+  await ui.page.click('#split-col-btn');
+  await eventually((s) => s.panes === 2);
+  await ui.run('cd proyecto');
+  await eventually((s) => s.cwd.endsWith('/proyecto'));
+  assert.ok((await ui.snapshot()).open.includes('preview'));
+  await assertHealthy();
+});
+
+// Agrega archivos binarios a la carpeta inicial y abre uno con un clic.
+async function openFixture(name, base64 = fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'base64')) {
+  await ui.page.evaluate(([n, b]) => { window.__mock.addDir(n, b); dirCache.clear(); return loadDirectory('/home/demo'); }, [name, base64]);
+  await ui.page.click(folder(name));
+}
+const drawn = (n) => ui.page.waitForSelector(`.preview-pdf-page:nth-child(${n}) canvas`, { timeout: 5000 });
+const message = () => ui.page.textContent('.preview-unsupported', { timeout: 5000 });
+
+test('la vista previa muestra imágenes y avisa si no puede', async () => {
+  await openFixture('foto.PNG', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+  await ui.page.waitForSelector('.preview-image img', { timeout: 3000 });
+  assert.equal(await ui.page.evaluate(() => document.querySelector('.preview-image img').naturalWidth), 1);
+  await openFixture('dibujo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><circle r="9"/></svg>').toString('base64'));
+  await ui.page.waitForSelector('.preview-image img[src^="data:image/svg"]', { timeout: 3000 });
+  await openFixture('dañada.jpg', 'eA==');
+  assert.match(await message(), /No se pudo mostrar la imagen/);
+  await assertHealthy();
+});
+
+test('la vista previa muestra un PDF y suelta las páginas al cambiar de pestaña', async () => {
+  await openFixture('documento.pdf');
+  await drawn(1);
+  const pages = ui.page.locator('.preview-pdf-page');
+  assert.equal(await pages.count(), 3);
+  await pages.nth(2).scrollIntoViewIfNeeded();
+  await drawn(3);
+  // La página 2 es horizontal: conserva su proporción.
+  const { width, height } = await pages.nth(1).boundingBox();
+  assert.ok(width > height, `${width} x ${height}`);
+
+  const scroll = () => ui.page.evaluate(() => document.getElementById('preview-content').scrollTop);
+  const before = await scroll();
+  await ui.page.click('#tab-new');
+  await eventually((s) => s.tabs.length === 2 && !s.open.includes('preview'));
+  await tabName(0).click();
+  await drawn(3);
+  assert.equal(await scroll(), before);
+  await assertHealthy();
+});
+
+// La CSP bloqueaba el decodificador de JPEG 2000 y la página quedaba en blanco.
+test('un PDF escaneado en JPEG 2000 no sale en blanco', async () => {
+  await openFixture('escaneo-jpx.pdf');
+  await drawn(1);
+  const [r, g, b] = await ui.page.evaluate(() => {
+    const canvas = document.querySelector('.preview-pdf-page canvas');
+    return [...canvas.getContext('2d').getImageData(canvas.width / 2, 5, 1, 1).data];
+  });
+  assert.ok(r > 200 && g < 200 && b < 60, `${r},${g},${b}`);
+});
+
+test('un PDF con contraseña o dañado muestra un aviso', async () => {
+  await openFixture('clave.pdf');
+  assert.match(await message(), /protegido con contraseña/);
+  await openFixture('roto.pdf', 'eA==');
+  await ui.page.waitForFunction(() => /No se pudo mostrar el PDF/.test(document.querySelector('.preview-unsupported')?.textContent), null, { timeout: 5000 });
 });
 
 test('la vista previa ajusta todos los paneles divididos', async () => {

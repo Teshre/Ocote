@@ -87,6 +87,7 @@ function reportShellCwd(shellId, path) {
     if (moved) window.TAB_MANAGER?.updateTabName(shellId, path);
 
     const target = _browsed.get(shellId) ?? path;
+    window.closePreviewIfMoved?.(shellId, target);
     if (target !== currentPath) {
         loadDirectory(target, { instant: true });
     } else {
@@ -104,6 +105,7 @@ function browseTo(path) {
         if (path === _shellCwds.get(shellId)) _browsed.delete(shellId);
         else _browsed.set(shellId, path);
         cdSilently(shellId, path);
+        window.closePreviewIfMoved?.(shellId, path);
     }
     return loadDirectory(path);
 }

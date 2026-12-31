@@ -366,6 +366,17 @@ pub fn git_status(
 /// grandes deben abrirse en un editor externo.
 const MAX_PREVIEW_SIZE: u64 = 10 * 1024 * 1024;
 
+/// `true` si el principio del archivo tiene bytes nulos: un texto UTF-8 no los
+/// lleva, y casi todos los binarios (imágenes de disco, ejecutables, ZIP) sí.
+/// Lee solo 8 KB, así que da igual cuánto pese el archivo.
+fn looks_binary(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(8192).read_to_end(&mut head))
+        .is_ok_and(|_| head.contains(&0))
+}
+
 /// Comando Tauri: leer contenido de un archivo de texto.
 /// Devuelve el contenido como String. Error si el archivo es binario, no
 /// existe, excede MAX_PREVIEW_SIZE, o está fuera del cwd del shell.
@@ -385,6 +396,10 @@ pub fn read_text_file(
     }
     let meta = std::fs::metadata(&p)
         .map_err(|e| format!("Error al leer metadata de '{}': {}", path, e))?;
+    // Antes que el tamaño: a un binario no le sirve el consejo de abrirlo en un editor.
+    if looks_binary(&p) {
+        return Err("Es un archivo binario, no de texto.".to_string());
+    }
     if meta.len() > MAX_PREVIEW_SIZE {
         return Err(format!(
             "Archivo demasiado grande para preview ({:.1} MB, máximo {} MB). Ábrelo en un editor externo.",
@@ -396,9 +411,12 @@ pub fn read_text_file(
         .map_err(|e| format!("Error al leer '{}': {}", path, e))
 }
 
+/// Límite para imágenes y PDF. Las fotos de un celular y los documentos
+/// escaneados pasan con frecuencia de los 10 MB que bastan para texto.
+const MAX_MEDIA_SIZE: u64 = 50 * 1024 * 1024;
+
 /// Comando Tauri: leer archivo binario y devolverlo como base64.
-/// Útil para imágenes (png, jpg, svg, etc.). El frontend construye una
-/// data URL: `data:image/png;base64,...`.
+/// Lo usa la vista previa de imágenes (como data URL) y de PDF.
 #[tauri::command]
 pub fn read_file_base64(
     path:      String,
@@ -414,11 +432,11 @@ pub fn read_file_base64(
     }
     let meta = std::fs::metadata(&p)
         .map_err(|e| format!("Error al leer metadata de '{}': {}", path, e))?;
-    if meta.len() > MAX_PREVIEW_SIZE {
+    if meta.len() > MAX_MEDIA_SIZE {
         return Err(format!(
             "Archivo demasiado grande para preview ({:.1} MB, máximo {} MB).",
             meta.len() as f64 / 1_048_576.0,
-            MAX_PREVIEW_SIZE / 1_048_576
+            MAX_MEDIA_SIZE / 1_048_576
         ));
     }
     let data = std::fs::read(&p)
@@ -703,7 +721,7 @@ pub fn delete_item_recursive(
 
 #[cfg(test)]
 mod path_validation_tests {
-    use super::{validate_path_in_root, validate_path_in_roots};
+    use super::{looks_binary, validate_path_in_root, validate_path_in_roots};
     use std::fs;
     use std::path::PathBuf;
 
@@ -784,5 +802,19 @@ mod path_validation_tests {
         fs::create_dir(base.0.join("secreto")).unwrap();
         std::os::unix::fs::symlink(base.0.join("secreto"), root.join("atajo")).unwrap();
         assert!(validate_path_in_root(&root.join("atajo"), &root).is_err());
+    }
+
+    #[test]
+    fn distingue_texto_de_binario() {
+        let root = TempRoot::new("binario");
+        for (name, content, binary) in [
+            ("texto.txt", "canción\n".as_bytes(), false),
+            ("vacio.txt", b"".as_slice(), false),
+            ("boot.img", b"ANDROID!\0\0\x01".as_slice(), true),
+        ] {
+            let file = root.0.join(name);
+            fs::write(&file, content).unwrap();
+            assert_eq!(looks_binary(&file), binary, "{}", name);
+        }
     }
 }
