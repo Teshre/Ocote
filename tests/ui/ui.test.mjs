@@ -410,11 +410,8 @@ test('la vista previa ajusta todos los paneles divididos', async () => {
   await ui.page.click('#split-col-btn');
   await eventually((s) => s.panes === 2);
   const cols = () => ui.page.evaluate(() => window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols));
-  // Mientras se divide, el panel nuevo mide la mitad por un instante.
-  await ui.page.waitForFunction(() => {
-    const [a, b] = window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols);
-    return a === b;
-  });
+  // El panel nuevo se mide primero a medio acomodar; apilados, los dos terminan con el mismo ancho.
+  await ui.page.waitForFunction(() => new Set(window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols)).size === 1);
   const before = await cols();
   await ui.page.click(folder('notas.md'));
   await ui.page.waitForTimeout(500);
