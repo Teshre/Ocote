@@ -117,6 +117,13 @@ function isAtPrompt(shellId) {
         && term.buffer.active.type !== 'alternate';
 }
 
+// Ya terminó el comando, pero el prompt nuevo aún se dibuja (OSC 133 D → listo).
+function isDrawingPrompt(shellId) {
+    const term = window.TAB_MANAGER?.getTab(shellId)?.term;
+    return !!term && !!term._ocoteHas133 && !term._ocotePromptReady && !term._ocoteCmdRunning
+        && term.buffer.active.type !== 'alternate';
+}
+
 // Llevar el shell a una carpeta sin escribir un `cd`. Se envía una petición a la
 // vez: mientras el shell dibuja su prompt, lo que reciba aparecería como texto.
 // Los clics que lleguen entretanto solo actualizan `path`, y al quedar listo va a
@@ -128,12 +135,14 @@ async function cdSilently(shellId, path) {
         inFlight.arrived = false;
         return true;
     }
-    if (!isAtPrompt(shellId)) return false;
-    return sendSilentCd(shellId, path);
+    if (isAtPrompt(shellId)) return sendSilentCd(shellId, path);
+    if (!isDrawingPrompt(shellId)) return false;
+    trackCd(shellId, { path, sent: null, arrived: false });   // la envía onShellPromptReady
+    return true;
 }
 
-async function sendSilentCd(shellId, path) {
-    const request = { path, sent: path, arrived: false };
+// Guarda la petición y devuelve la función que la olvida.
+function trackCd(shellId, request) {
     _pendingCd.set(shellId, request);
     const forget = () => {
         if (_pendingCd.get(shellId) !== request) return;
@@ -142,6 +151,11 @@ async function sendSilentCd(shellId, path) {
     };
     // Si el shell no llega (sin permiso, carpeta borrada), dejar de esperarlo.
     setTimeout(forget, PENDING_CD_MS);
+    return forget;
+}
+
+async function sendSilentCd(shellId, path) {
+    const forget = trackCd(shellId, { path, sent: path, arrived: false });
     let sent = false;
     try {
         sent = await window.__TAURI__.invoke('cd_shell', { shellId, path });

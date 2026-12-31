@@ -4,6 +4,7 @@ Código: `frontend/explorer.js`, `preview.js`, `pdf-preview.js`, `office-preview
 
 **Abrir carpetas desde el panel sin escribir `cd` (`explorer.js` + `pty.rs::cd_shell` + hooks):**
 `browseTo` muestra la carpeta y llama `cd_shell`, que escribe la ruta en `$OCOTE_CD_FILE` y envía una secuencia que ninguna tecla produce (`ESC[6731~`; Shift+F12 en PowerShell). Cada hook la asocia a un widget que entra a la carpeta y redibuja el prompt en su lugar (zsh `reset-prompt`, fish `repaint`, PSReadLine `InvokePrompt`; bash ejecuta `_ocote_cd` y borra su rastro). El widget emite 6731 y 133 A, nunca 133 D: no terminó ningún comando.
+- Un clic mientras el prompt se dibuja (unos 80 ms después de cada comando) espera y se envía cuando queda listo.
 - Solo se envía con el shell en su prompt (`isAtPrompt`, y en Unix `cd_shell` revisa el proceso en primer plano). Si no, el panel navega solo y aparece el botón `>_` al terminar.
 - Una petición a la vez: lo que llega mientras el prompt se dibuja sale como texto.
 - `window.ocoteCwd` = cwd del shell activo; `window.ocoteExplorerPath` = carpeta del panel (base de Ctrl+P).
