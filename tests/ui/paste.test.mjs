@@ -76,6 +76,32 @@ test('el aviso se quita en Configuración y la elección se conserva', async (t)
   assert.equal(await ui.page.evaluate(() => localStorage.getItem('ocote_paste_warning')), 'false');
 });
 
+// Ctrl+V con el portapapeles del navegador. ^V es lo que recibe el shell cuando no pega Ocote.
+async function ctrlV(t, { platform, shellId, before }) {
+  const ui = await open(t, { platform, storage: { ocote_default_shell: JSON.stringify({ id: shellId }) } });
+  await ui.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await ui.page.evaluate((text) => navigator.clipboard.writeText(text), TWO);
+  await ui.page.waitForFunction(() => window.TAB_MANAGER.getTab(window.ocoteActiveShellId).term._ocotePromptReady);
+  if (before) { await ui.run(before); await ui.page.waitForTimeout(200); }
+  const start = (await ui.typed()).length;
+  await ui.page.evaluate(() => window.TAB_MANAGER.getTab(window.ocoteActiveShellId).term.focus());
+  await ui.page.keyboard.press('Control+v');
+  await ui.page.waitForTimeout(300);
+  return { warned: await ui.warned(), sent: (await ui.typed()).slice(start) };
+}
+
+test('Ctrl+V en Windows avisa; en el prompt de PowerShell pega PowerShell', async (t) => {
+  const platform = 'Win32';
+  assert.deepEqual(await ctrlV(t, { platform, shellId: 'bash' }), { warned: true, sent: '' });
+  assert.deepEqual(await ctrlV(t, { platform, shellId: 'pwsh' }), { warned: false, sent: '\x16' });
+  // Un programa abierto desde PowerShell (Python, ssh) no sabe pegar con ^V.
+  assert.deepEqual(await ctrlV(t, { platform, shellId: 'powershell', before: 'tui' }), { warned: true, sent: '' });
+});
+
+test('Ctrl+V en Linux sigue siendo del shell', async (t) => {
+  assert.deepEqual(await ctrlV(t, { platform: 'Linux x86_64', shellId: 'bash' }), { warned: false, sent: '\x16' });
+});
+
 // `block`: el shell recibe todo junto y espera Enter.
 const SHELLS = [
   { shell: 'zsh', block: true },

@@ -28,6 +28,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 - Los mensajes de la vista previa siguen el idioma elegido.
 
 ### Corregido
+- **En Windows, Ctrl+V pega también dentro de WSL, ssh y otros programas**, con el mismo aviso. Antes solo
+  funcionaba en PowerShell. La lista de atajos ahora incluye Pegar.
 - **Un texto pegado ya no puede traer teclas ocultas.** Con ellas, un texto copiado de una página podía
   ejecutar comandos al pegarlo, también en zsh y fish.
 - **Ctrl+F ya no tapa los botones de nueva pestaña ni el selector de shell.** La búsqueda ahora tiene su

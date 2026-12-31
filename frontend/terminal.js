@@ -200,6 +200,19 @@ function bindTerminalShell(term, shellId) {
   // prompt puede llevar días abierto y ese tiempo no es del comando.
   let commandStartTime = null;
 
+  // Windows: Ctrl+V pega, como en Windows Terminal. Sin esto xterm envía ^V al
+  // programa: bash por WSL, ssh o Python no pegan nada. Al devolver false, el
+  // navegador pega y pasa por guardPaste. Excepción: PowerShell en su prompt ya
+  // pega con ^V todo en un bloque y espera Enter; por guardPaste ejecutaría cada línea.
+  if (navigator.platform.startsWith('Win')) {
+    term.attachCustomKeyEventHandler((e) => {
+      const ctrlV = e.key.toLowerCase() === 'v' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
+      if (!ctrlV) return true;
+      const shell = window.TAB_MANAGER?.getTab(shellId)?.shell;
+      return /^(pwsh|powershell)$/.test(shell) && !!term._ocotePromptReady && commandStartTime === null;
+    });
+  }
+
   term.parser.registerOscHandler(133, (data) => {
     // Shell integration presente → habilita el gate de "comando en ejecución"
     // del autocompletado (ver updateCurrentInput). En 'A' (prompt listo) y 'D'
