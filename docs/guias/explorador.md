@@ -20,8 +20,8 @@ PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su u
 - **`ocoteConfirm(message)`** en `explorer.js`: reemplaza `window.confirm()` (no funciona en WKWebView). Devuelve `Promise<boolean>`. Foco en Cancelar por defecto.
 - **Borrado de carpetas**: primero `count_dir_entries()` para mostrar el número en el confirm; luego `delete_item_recursive()` con `remove_dir_all`. Flujo separado para archivos (usa `delete_item` existente).
 - **Redimensionamiento**: `resizer.js` escucha `mousedown/move/up` en los handles. Desactiva `transition: none` durante el drag para evitar lag. MutationObserver reactiva/oculta el handle según el estado del panel.
-- **Preview** (`preview.js`): `read_text_file()` para código/texto; `read_file_base64()` para imágenes. Highlight.js corre en el frontend, no en Rust.
-- Un clic en un archivo abre la vista previa. Cada pestaña conserva la suya (`showTabPreview`, `forgetTabPreview`).
+- **Preview** (`preview.js`): `read_text_file()` para código/texto; `read_file_base64()` para imágenes y PDF (`pdf-preview.js`, con pdf.js en `lib/pdfjs`). Highlight.js corre en el frontend, no en Rust.
+- Un clic en un archivo abre la vista previa. Cada pestaña conserva la suya (`showTabPreview`, `forgetTabPreview`) y se cierra al salir de la carpeta (`closePreviewIfMoved`).
 
 **Rutas con acentos:**
 - **Normalización Unicode de paths (CRÍTICO)**: macOS guarda nombres en NFC (`é`) o NFD (`e`+◌́) según cómo se crearon — incluso mezclado en el mismo directorio. `validate_path_in_root` usa `resolve_existing(path)` que prueba `canonicalize()` en cruda→NFC→NFD y devuelve la primera que resuelva. NUNCA usar `path.exists()`/`canonicalize()` directo sobre paths del usuario: fallan con ENOENT si la forma no byte-coincide con el disco (bug de "Café Divergente" en producción). En APFS estándar, la forma NFC siempre resuelve. Igual para leer archivos de texto/historial: usar `from_utf8_lossy` (ver stats.rs).
