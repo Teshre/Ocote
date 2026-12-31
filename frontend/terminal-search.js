@@ -4,7 +4,7 @@
 // en el canvas del terminal. No interfiere con el PTY ni con el scrollback.
 //
 // Atajos:
-//   Ctrl+F        → abrir barra de búsqueda
+//   Ctrl+F        → abrir la barra, o volver a ella con el texto seleccionado
 //   Enter         → siguiente coincidencia
 //   Shift+Enter   → coincidencia anterior
 //   Esc           → cerrar barra y devolver foco al terminal
@@ -51,7 +51,10 @@
   }
 
   // Quita los resaltados de todos los panes: se pudo buscar en varios sin cerrar la barra.
+  let marked = false;   // hay una búsqueda resaltada
+
   function clearAll() {
+    marked = false;
     window.TAB_MANAGER?.getAllTabs().forEach(([, pane]) => pane.searchAddon?.clearDecorations());
   }
 
@@ -63,12 +66,10 @@
   function open() {
     bar.classList.remove('hidden');
     toggleBtn?.classList.add('active');
+    // El texto anterior queda seleccionado: escribir lo reemplaza y Enter lo repite.
+    // No se busca hasta entonces, para no resaltar algo que ya no se está buscando.
     input.focus();
     input.select();
-    // Si ya hay texto en el input, buscar de inmediato
-    if (input.value.trim()) {
-      findNext(true);
-    }
   }
 
   function close() {
@@ -92,6 +93,31 @@
     return !bar.classList.contains('hidden');
   }
 
+  // Las pestañas ceden espacio a la barra, y más cuando aparece "0 resultados":
+  // que la pestaña activa siga a la vista.
+  new ResizeObserver(() => {
+    if (!isOpen()) return;
+    document.querySelector('.terminal-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }).observe(document.getElementById('tab-bar'));
+
+  // Al volver a escribir en la terminal, la búsqueda terminó. Sin esto el SearchAddon
+  // la repite con cada texto nuevo y resalta el comando que se está escribiendo.
+  function onTerminalInput(e) {
+    if (!isOpen() || !marked && !countEl.textContent) return;
+    if (e.type === 'keydown') {
+      if (['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'].includes(e.key)) return;
+      // Atajos de la app, copiar y desplazarse no son escribir.
+      if (e.metaKey || (e.ctrlKey && (e.shiftKey || ['c', 'f'].includes(e.key.toLowerCase())))) return;
+      if (e.shiftKey && ['PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) return;
+    }
+    clearTimeout(searchTimer);
+    countEl.textContent = '';
+    clearAll();
+  }
+  const terminals = document.getElementById('terminal-container');
+  terminals.addEventListener('keydown', onTerminalInput, true);
+  terminals.addEventListener('paste', onTerminalInput, true);
+
   // ── Búsqueda ───────────────────────────────────────────────────────────────
 
   let searchTimer = null;
@@ -111,6 +137,7 @@
     if (!sa || !q) { countEl.textContent = ''; return; }
 
     const found = sa.findNext(q, searchOpts());
+    marked = found;
     updateCount(found);
   }
 
@@ -120,6 +147,7 @@
     if (!sa || !q) { countEl.textContent = ''; return; }
 
     const found = sa.findPrevious(q, searchOpts());
+    marked = found;
     updateCount(found);
   }
 
@@ -176,13 +204,13 @@
 
       e.preventDefault();
       e.stopPropagation();
-      isOpen() ? findNext() : open();
+      open();
     }
   }, true); // capture phase
 
   // Al cambiar de tema, los resultados ya pintados conservan los colores anteriores.
   function refresh() {
-    if (!isOpen()) return;
+    if (!isOpen() || !marked) return;
     getSearchAddon()?.clearDecorations();
     findNext();
   }
