@@ -410,11 +410,12 @@ test('la vista previa se cierra al cambiar de carpeta', async () => {
 
   await open('notas.md');
   await ui.run('ls');   // un comando que no cambia de carpeta la deja abierta
-  await eventually((s) => s.terminal.join().includes('Café Divergente'));
+  // Esperar el prompt nuevo: con el comando aún en curso, el clic no movería la terminal.
+  await eventually((s) => s.prompts.length === 2 && s.terminal.at(-1).trim() === '❯');
   assert.ok((await ui.snapshot()).open.includes('preview'));
   await ui.page.click(folder('proyecto'));
   await closed();
-  await eventually((s) => s.explorer.includes('README.md'));
+  await eventually((s) => s.cwd.endsWith('/proyecto') && s.explorer.includes('README.md'));
   await open('README.md');
   await ui.run('cd ..');
   await closed();
