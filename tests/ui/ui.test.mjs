@@ -487,10 +487,54 @@ test('Ctrl+F: borrar el texto o cerrar quita los resaltados de todas las pestañ
   await until((n) => n === 0);
   await ui.page.fill('#tsb-input', 'aguja');
   await until((n) => n > 0);
-  await ui.page.dispatchEvent('#tab-new', 'click');   // la barra de búsqueda lo tapa a este ancho
+  await ui.page.click('#tab-new');
   await eventually((s) => s.tabs.length === 2);
   await ui.page.click('#tsb-close');
   await until((n) => n === 0);
+  await assertHealthy();
+});
+
+test('Ctrl+F no tapa los botones ni cambia el tamaño de la terminal', async () => {
+  const buttons = ['#split-row-btn', '#split-col-btn', '#terminal-search-btn', '#tab-new', '#tab-new-shell'];
+  const layout = () => ui.page.evaluate((ids) => {
+    const box = (el) => el.getBoundingClientRect();
+    const terminal = box(document.getElementById('terminal-container'));
+    const bar = box(document.getElementById('terminal-search-bar'));
+    const tab = box(document.querySelector('.terminal-tab.active'));
+    const tabs = box(document.getElementById('tab-bar'));
+    return {
+      // Un botón está libre si el clic en su centro le llega a él.
+      covered: [...ids, '#tsb-input', '#tsb-prev', '#tsb-next', '#tsb-close'].filter((id) => {
+        const el = document.querySelector(id), r = box(el);
+        if (!r.width) return ids.includes(id);
+        return !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }),
+      terminal: [terminal.y, terminal.height],
+      overTerminal: bar.bottom > terminal.y,
+      tabVisible: tab.left >= tabs.left - 1 && tab.left < tabs.right - 40,
+    };
+  }, buttons);
+
+  for (let i = 0; i < 6; i++) await ui.page.keyboard.press('Control+t');
+  await eventually((s) => s.tabs.length === 7);
+  // Ancho inicial, ventana mínima, y ventana mínima con el explorador ancho.
+  for (const [window, explorer, floats] of [[1100, 220, false], [700, 220, false], [700, 340, true]]) {
+    await ui.page.setViewportSize({ width: window, height: 700 });
+    await ui.page.evaluate((w) => { document.getElementById('explorer-panel').style.width = `${w}px`; }, explorer);
+    await ui.page.waitForTimeout(400);
+    const before = await layout();
+    await ui.page.keyboard.press('Control+f');
+    await ui.page.keyboard.type('no existe');
+    await ui.page.waitForFunction(() => document.getElementById('tsb-count').textContent);
+    await ui.page.waitForTimeout(250);
+    const after = await layout();
+    const where = `ventana ${window}, explorador ${explorer}`;
+    assert.deepEqual(after.covered, [], where);
+    assert.deepEqual(after.terminal, before.terminal, where);
+    assert.equal(after.overTerminal, floats, where);
+    if (!floats) assert.ok(after.tabVisible, `${where}: la pestaña activa quedó fuera de la vista`);
+    await ui.page.keyboard.press('Escape');
+  }
   await assertHealthy();
 });
 

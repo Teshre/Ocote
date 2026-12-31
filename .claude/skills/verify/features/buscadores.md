@@ -25,6 +25,7 @@ ui press Escape
 Comprueba `open` en `snapshot`: `fileSearch` o `terminalSearch`.
 
 ## Qué suele confundir
+- La barra de `Control+f` ocupa un lugar en la barra de pestañas. Con poco ancho baja y flota sobre la terminal.
 - El resultado actual de `Control+f` es un bloque sólido con el acento del tema y los demás, un tinte. Los colores salen de `getSearchColors()` en `themes.js`.
 - Si el texto está en la ruta del prompt, el diseño del prompt tapa el resaltado; solo asoma el borde.
 - La búsqueda de archivos espera un momento después de escribir.

@@ -43,5 +43,5 @@ Código: `frontend/tab-manager.js`, `workspaces.js`, `terminal-search.js`, `src-
 
 ## Buscar texto (Ctrl+F)
 
-- **Buscar texto en terminal (Ctrl+F)** (`terminal-search.js`): usa `SearchAddon` de xterm.js (`frontend/lib/addon-search.js`, bundleado igual que addon-fit). Se carga por instancia en `createTerminalInstance` → expuesto en `{term, fitAddon, searchAddon}`. Barra flotante arriba-derecha. Enter/Shift+Enter navega. Botón lupa junto al `+`.
+- **Buscar texto en terminal (Ctrl+F)** (`terminal-search.js`): usa `SearchAddon` de xterm.js (`frontend/lib/addon-search.js`, bundleado igual que addon-fit). Se carga por instancia en `createTerminalInstance` → expuesto en `{term, fitAddon, searchAddon}`. La barra va dentro de `#tab-bar-wrapper`: las pestañas le ceden espacio y no tapa botones ni texto. No puede ser más alta que la barra de pestañas, porque cambiaría el tamaño de la terminal y el shell redibujaría el prompt. Si la barra de pestañas mide 420px o menos, baja y flota sobre la terminal (`@container tabbar`). Enter/Shift+Enter navega. Botón lupa junto al `+`.
 - Ambos atajos se capturan en `capture:true` para interceptar antes que xterm.js. Ambos tienen botón visible (UX principiantes) + tooltip con el atajo (enseña al experto).

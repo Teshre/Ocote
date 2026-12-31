@@ -5,6 +5,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 
 ---
 
+## [Sin publicar]
+
+### Corregido
+- **Ctrl+F ya no tapa los botones de nueva pestaña ni el selector de shell.** La búsqueda ahora tiene su
+  lugar en la barra de pestañas y tampoco cubre la primera línea de la terminal. Si no hay espacio, baja
+  a la esquina de la terminal.
+
 ## [1.1.0] — 2026-12-30 — Navegar sin escribir `cd`, vista previa por pestaña y búsqueda corregida
 
 ### Seguridad

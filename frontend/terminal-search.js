@@ -92,6 +92,13 @@
     return !bar.classList.contains('hidden');
   }
 
+  // Las pestañas ceden espacio a la barra, y más cuando aparece "0 resultados":
+  // que la pestaña activa siga a la vista.
+  new ResizeObserver(() => {
+    if (!isOpen()) return;
+    document.querySelector('.terminal-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }).observe(document.getElementById('tab-bar'));
+
   // ── Búsqueda ───────────────────────────────────────────────────────────────
 
   let searchTimer = null;
