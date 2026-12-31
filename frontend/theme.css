@@ -1162,6 +1162,8 @@ button:focus-visible {
   line-height: 1.5;
   background: var(--bg-terminal) !important;
 }
+/* Un RTF es prosa: sus párrafos ocupan una sola línea */
+#preview-content .preview-prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #preview-content code.hljs {
   background: transparent !important;
   padding: 0;

@@ -51,6 +51,7 @@ function openPreview(filePath, fileName) {
     } else if (SHEET_EXTS.has(ext)) {
         loadSheetPreview(filePath, el);
     } else {
+        el.classList.toggle('preview-prose', ext === 'rtf');
         loadTextPreview(filePath, el);
     }
 

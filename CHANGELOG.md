@@ -11,6 +11,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 - **La vista previa muestra archivos PDF**, con todas sus páginas y sin conexión.
 - **La vista previa muestra documentos de Word (docx) y hojas de cálculo** (xlsx, xlsm, xlsb, xls y ods),
   con una pestaña por hoja. De cada hoja se ven hasta 1000 filas y 50 columnas.
+- **La vista previa abre textos que no están en UTF-8**, como los de Windows, y muestra los RTF como
+  texto en vez de su código.
 - La vista previa intenta abrir imágenes HEIC y TIFF. Depende de que el sistema reconozca el formato.
 
 ### Cambiado

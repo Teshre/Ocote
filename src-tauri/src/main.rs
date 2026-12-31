@@ -14,6 +14,7 @@ mod stats;
 mod aliases;
 mod shell_config;
 mod spreadsheet;
+mod text_decode;
 mod workspaces;
 
 /// Escapa un string para usarlo DENTRO de un literal AppleScript entre comillas.

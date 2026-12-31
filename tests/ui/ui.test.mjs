@@ -543,6 +543,17 @@ test('un PDF con contraseña o dañado muestra un aviso', async () => {
   await ui.page.waitForFunction(() => /No se pudo mostrar el PDF/.test(document.querySelector('.preview-unsupported')?.textContent), null, { timeout: 5000 });
 });
 
+test('la vista previa parte las líneas largas de un RTF', async () => {
+  const long = 'palabra '.repeat(80);
+  await openFixture('nota.rtf', long);
+  await ui.page.waitForSelector('#preview-content .hljs', { timeout: 3000 });
+  const fits = () => ui.page.evaluate(() => { const p = document.getElementById('preview-content'); return p.scrollWidth <= p.clientWidth; });
+  assert.ok(await fits());
+  await openFixture('codigo.txt', long);
+  await ui.page.waitForFunction(() => document.querySelector('#preview-filename').textContent === 'codigo.txt' && document.querySelector('#preview-content .hljs'));
+  assert.ok(!(await fits()), 'el código conserva sus líneas');
+});
+
 test('la vista previa muestra un documento de Word al ancho del panel', async () => {
   await openFixture('contrato.docx');
   const pages = ui.page.locator('.preview-doc section.docx');   // Playwright atraviesa el shadow root
