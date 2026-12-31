@@ -23,6 +23,9 @@
     return `<kbd class="kbd">${map[tok] || tok}</kbd>`;
   }
 
+  // En Linux Ctrl+V lo usa el shell; pegar es Ctrl+Shift+V.
+  const PASTE = isMac ? ['cmd', 'V'] : navigator.platform.startsWith('Win') ? ['ctrl', 'V'] : ['ctrl', 'shift', 'V'];
+
   // ── Datos: grupos de atajos (tokens → kbd) ─────────────────────────────────
   const GROUPS = [
     {
@@ -50,6 +53,7 @@
         ['Saltar a carpeta (fuzzy, fzf)', ['alt', 'C']],
         ['Aceptar sugerencia',            ['→']],
         ['Autocompletar',                 ['Tab']],
+        ['Pegar',                         PASTE],
         ['Cancelar comando',              ['ctrl', 'C']],
         ['Limpiar pantalla',              ['ctrl', 'L']],
       ],

@@ -599,7 +599,9 @@ function handleClick(e) {
 //
 // Uso:  if (await ocoteConfirm('¿Eliminar "foo"?')) { ... }
 
-function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true } = {}) {
+// `detail`: texto largo que se muestra aparte, con scroll (lo que se va a pegar).
+// `focusOk`: enfoca el botón principal; Enter activa el botón enfocado.
+function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true, detail = '', focusOk = false } = {}) {
     return new Promise((resolve) => {
         // ── Backdrop — igual que settings overlay ──────────────────────────
         const overlay = document.createElement('div');
@@ -618,7 +620,7 @@ function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true } = {}
             border: 1px solid var(--border-strong);
             border-radius: 12px;
             padding: 24px 26px 20px;
-            max-width: 360px; width: 90%;
+            max-width: ${detail ? 520 : 360}px; width: 90%;
             box-shadow: var(--shadow-lg);
             font-family: var(--font-mono);
             color: var(--text-primary);
@@ -677,6 +679,21 @@ function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true } = {}
         `;
         msg.textContent = message;
 
+        const pre = document.createElement('pre');
+        pre.className = 'ocote-confirm-detail';
+        pre.tabIndex = 0;   // para leerlo completo con el teclado
+        pre.style.cssText = `
+            margin: 0 0 20px; padding: 10px 12px;
+            max-height: 180px; overflow: auto;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            font: 12px/1.6 var(--font-mono);
+            white-space: pre-wrap; overflow-wrap: anywhere;
+        `;
+        // Un texto enorme congelaría la ventana.
+        pre.textContent = detail.length > 20000 ? `${detail.slice(0, 20000)}\n…` : detail;
+
         // ── Fila de botones ────────────────────────────────────────────────
         const btnRow = document.createElement('div');
         btnRow.style.cssText = `
@@ -689,7 +706,7 @@ function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true } = {}
         `;
 
         const btnCancel = document.createElement('button');
-        btnCancel.textContent = 'Cancelar';
+        btnCancel.textContent = window.I18N.get('confirm.cancel');
         btnCancel.className = 'ocote-confirm-cancel';
 
         const btnOk = document.createElement('button');
@@ -704,7 +721,7 @@ function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true } = {}
 
         const onKey = (e) => {
             if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
-            if (e.key === 'Enter')  { e.stopPropagation(); finish(true);  }
+            if (e.key === 'Enter' && !focusOk) { e.stopPropagation(); finish(true); }
         };
 
         btnCancel.addEventListener('click', () => finish(false));
@@ -714,12 +731,13 @@ function ocoteConfirm(message, { confirmLabel = 'Eliminar', danger = true } = {}
         btnRow.appendChild(btnCancel);
         btnRow.appendChild(btnOk);
         box.appendChild(msg);
+        if (detail) box.appendChild(pre);
         box.appendChild(btnRow);
         overlay.appendChild(box);
         document.body.appendChild(overlay);
 
         // Foco en Cancelar — más seguro para operaciones destructivas
-        btnCancel.focus();
+        (focusOk ? btnOk : btnCancel).focus();
     });
 }
 

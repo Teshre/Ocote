@@ -74,6 +74,7 @@ function createTerminalInstance(container) {
   term.loadAddon(searchAddon);
 
   term.open(container);
+  guardPaste(term, container);
   fitWithRetries(fitAddon);
 
   // Devolvemos la instancia SIN vincular el shell todavía. El binding se hace
@@ -81,6 +82,39 @@ function createTerminalInstance(container) {
   // ya medido — así el PTY nace con el tamaño correcto y zsh/p10k no redibujan
   // (evita el "fantasma" del prompt por el resize inicial).
   return { term, fitAddon, searchAddon };
+}
+
+/**
+ * Avisa antes de pegar texto que se ejecutaría solo.
+ *
+ * zsh, fish y bash 5.1+ activan el "pegado entre corchetes" (modo 2004): reciben
+ * todo como un bloque y esperan Enter. PowerShell, el bash 3.2 de macOS y muchos
+ * programas no lo activan: ahí cada salto de línea equivale a presionar Enter.
+ */
+function guardPaste(term, container) {
+  // En captura: xterm escucha `paste` más adentro y lo enviaría sin preguntar.
+  container.addEventListener('paste', async (e) => {
+    const raw = e.clipboardData?.getData('text/plain');
+    if (!raw) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    // Un texto malicioso puede traer teclas ocultas: ESC[201~ cierra el bloque y
+    // Ctrl+C lo cancela; lo que sigue se ejecutaría. Solo quedan tabulador y saltos.
+    const text = raw.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '');
+
+    const risky = /[\r\n]/.test(text) && !term.modes.bracketedPasteMode;
+    if (risky && localStorage.getItem('ocote_paste_warning') !== 'false') {
+      const t = window.I18N.get;
+      const lines = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').length;
+      const accepted = await window.ocoteConfirm(
+        lines > 1 ? t('paste.many').replace('{n}', lines) : t('paste.one'),
+        { confirmLabel: t('paste.ok'), danger: false, detail: text, focusOk: true });
+      term.focus();
+      if (!accepted) return;
+    }
+    term.paste(text);
+  }, true);
 }
 
 /**
@@ -165,6 +199,19 @@ function bindTerminalShell(term, shellId) {
   // macOS) no lo emiten: ahí queda la hora del Enter. NO medir desde 133 A: el
   // prompt puede llevar días abierto y ese tiempo no es del comando.
   let commandStartTime = null;
+
+  // Windows: Ctrl+V pega, como en Windows Terminal. Sin esto xterm envía ^V al
+  // programa: bash por WSL, ssh o Python no pegan nada. Al devolver false, el
+  // navegador pega y pasa por guardPaste. Excepción: PowerShell en su prompt ya
+  // pega con ^V todo en un bloque y espera Enter; por guardPaste ejecutaría cada línea.
+  if (navigator.platform.startsWith('Win')) {
+    term.attachCustomKeyEventHandler((e) => {
+      const ctrlV = e.key.toLowerCase() === 'v' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
+      if (!ctrlV) return true;
+      const shell = window.TAB_MANAGER?.getTab(shellId)?.shell;
+      return /^(pwsh|powershell)$/.test(shell) && !!term._ocotePromptReady && commandStartTime === null;
+    });
+  }
 
   term.parser.registerOscHandler(133, (data) => {
     // Shell integration presente → habilita el gate de "comando en ejecución"
