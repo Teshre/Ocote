@@ -401,7 +401,6 @@ function renderEntries(entries, path, error = null) {
     // duplicados en cada navegación de directorio.)
     panel.querySelectorAll('.explorer-item').forEach(item => {
         item.addEventListener('click', handleClick);
-        item.addEventListener('dblclick', handleDoubleClick);
         item.addEventListener('contextmenu', handleContextMenu);
     });
 
@@ -547,31 +546,27 @@ document.addEventListener('click', (e) => {
 
 // ── Click handler ────────────────────────────────────────────────────────
 
-// Quien abre carpetas con doble clic, como en Finder, da el segundo clic cuando
-// la lista ya cambió: sin esto entraría a lo que haya quedado bajo el cursor.
+// Un clic abre: la carpeta en el panel, el archivo en la vista previa.
+// Quien usa doble clic, como en Finder, da el segundo cuando la lista ya cambió:
+// sin esto abriría lo que haya quedado bajo el cursor.
 let openedInThisClickRun = false;
 
 function handleClick(e) {
+    if (e.target.closest('input')) return;   // escribiendo el nombre nuevo
     const item = e.currentTarget;
     if (e.detail <= 1) openedInThisClickRun = false;
-    if (item.getAttribute('data-is-dir') !== 'true') return;
     // ".." siempre queda en el mismo lugar: clics rápidos suben varios niveles.
     const isUp = item.classList.contains('explorer-up');
     if (!isUp && openedInThisClickRun) return;
     openedInThisClickRun = true;
-    browseTo(item.getAttribute('data-path'));
-}
 
-// ── Doble click handler (preview de archivos) ─────────────────────────────
-
-function handleDoubleClick(e) {
-    const item = e.currentTarget;
     const path = item.getAttribute('data-path');
-    const name = item.getAttribute('data-name');
-    const isDir = item.getAttribute('data-is-dir') === 'true';
-    if (isDir || openedInThisClickRun) return;
-    if (window.openPreview) {
-        window.openPreview(path, name);
+    if (item.getAttribute('data-is-dir') === 'true') {
+        browseTo(path);
+    } else {
+        window.openPreview(path, item.getAttribute('data-name'));
+        // El clic le quitó el teclado a la terminal.
+        window.TAB_MANAGER?.getTab(window.ocoteActiveShellId)?.term.focus();
     }
 }
 

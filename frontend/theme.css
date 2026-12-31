@@ -1134,6 +1134,9 @@ button:focus-visible {
   position: relative;
   min-height: 0;
 }
+.preview-doc {
+  height: 100%;
+}
 #preview-loading {
   padding: 24px;
   text-align: center;

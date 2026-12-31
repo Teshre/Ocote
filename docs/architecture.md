@@ -200,6 +200,9 @@ El frontend detecta la extensión y decide qué hacer:
 - Archivos >10MB → el backend rechaza con error (`MAX_PREVIEW_SIZE` en `fs_explorer.rs`).
 - Resto → mensaje "Vista previa no disponible".
 
+Se abre con un clic en el explorador, desde el menú contextual o con Ctrl+P. Cada pestaña conserva
+la suya: `tab-manager.js` llama a `showTabPreview` al cambiar de pestaña y a `forgetTabPreview` al cerrarla.
+
 Highlight.js corre completamente en el frontend, sin servidor. El archivo bundleado pesa ~400KB y soporta 40+ lenguajes.
 
 ## Consideraciones de seguridad
