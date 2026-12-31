@@ -717,11 +717,15 @@ button:focus-visible {
   min-height: 32px;
   padding: 0 4px;
   gap: 2px;
+  container: tabbar / inline-size;   /* la barra de Ctrl+F se adapta a este ancho */
+  position: relative;
+  z-index: 50;                       /* por encima de la terminal si la búsqueda baja */
 }
 
 #tab-bar {
   display: flex;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 90px;
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -2354,24 +2358,36 @@ button:focus-visible {
 
 /* ── Barra de búsqueda en el terminal (Ctrl+F) ───────────────────────────── */
 /*
- * Flota en la esquina superior-derecha del panel terminal.
- * Ctrl+F → muestra. Esc o botón ✕ → oculta.
+ * Ocupa su propio lugar en la barra de pestañas: las pestañas ceden espacio y
+ * no tapa ningún botón ni el texto de la terminal. No debe ser más alta que la
+ * barra: cambiaría el tamaño de la terminal y el shell redibujaría el prompt.
  */
 
 #terminal-search-bar {
-  position: absolute;
-  top: 8px;
-  right: 16px;
-  z-index: 50;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 24px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--bg-sidebar);
+  background: var(--bg-terminal);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  padding: 5px 8px;
-  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-sm);
+  padding: 0 4px 0 8px;
   animation: tsb-slide-in 0.15s ease;
+}
+
+/* Sin espacio en la barra (ventana chica con vista previa): baja a la terminal. */
+@container tabbar (max-width: 420px) {
+  #terminal-search-bar {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 8px;
+    max-width: calc(100% - 16px);
+    height: 28px;
+    box-shadow: var(--shadow-md);
+  }
 }
 
 @keyframes tsb-slide-in {
@@ -2381,13 +2397,6 @@ button:focus-visible {
 
 #terminal-search-bar.hidden {
   display: none !important;
-}
-
-#tsb-icon {
-  color: var(--text-dim);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
 }
 
 #tsb-input {
@@ -2411,8 +2420,10 @@ button:focus-visible {
   color: var(--text-dim);
   font-family: var(--font-mono);
   white-space: nowrap;
-  min-width: 40px;
-  text-align: center;
+  flex-shrink: 0;
+}
+#tsb-count:empty {
+  display: none;
 }
 
 #tsb-actions {

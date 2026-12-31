@@ -21,6 +21,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 - Los mensajes de la vista previa siguen el idioma elegido.
 
 ### Corregido
+- **Ctrl+F ya no tapa los botones de nueva pestaña ni el selector de shell.** La búsqueda ahora tiene su
+  lugar en la barra de pestañas y tampoco cubre la primera línea de la terminal. Si no hay espacio, baja
+  a la esquina de la terminal.
+- **Ctrl+F: se puede buscar otra cosa sin cerrar la barra.** El atajo regresa a la barra con el texto
+  anterior seleccionado. Al volver a escribir en la terminal se quitan los resaltados; antes el comando
+  nuevo se marcaba como parte de la búsqueda.
 - **Los nombres largos usan todo el ancho del panel lateral.** Antes se cortaban a 22 letras aunque el
   panel fuera más ancho.
 - Un clic en la ruta de arriba ya no se pierde si el panel se actualiza en ese momento.
