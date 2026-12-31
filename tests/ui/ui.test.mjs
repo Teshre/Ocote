@@ -66,7 +66,7 @@ test('navegar en el panel mueve la terminal sin escribir en ella', async () => {
   await ui.page.click(folder('proyecto'));
   await eventually((x) => x.explorer.includes('Cargo.toml'));
   await ui.page.click(folder('src'));
-  let s = await eventually((x) => x.explorer.includes('main.rs') && x.cwd === '/home/demo/proyecto/src');
+  let s = await eventually((x) => x.explorer.includes('main.rs') && x.cwd === '/home/demo/proyecto/src' && x.terminal[0] === '~/proyecto/src main');
   assert.deepEqual(s.terminal, ['~/proyecto/src main', '❯ a medias']);
   assert.equal(s.tabs[0].name, 'src');
   assert.equal(s.prompts.length, 1, 'el prompt nuevo reemplaza al anterior');
@@ -79,7 +79,8 @@ test('navegar en el panel mueve la terminal sin escribir en ella', async () => {
   await ui.page.click('.explorer-bc-dropdown-item[data-path="/home/demo/Café Divergente"]');
   await eventually((x) => x.explorer.includes('menú.md'));
   await ui.page.click(folder('..'));
-  s = await eventually((x) => x.explorer.includes('notas.md') && x.cwd === '/home/demo');
+  // El prompt se redibuja un momento después de que cambia el panel.
+  s = await eventually((x) => x.explorer.includes('notas.md') && x.cwd === '/home/demo' && x.terminal[0] === '~ main');
   assert.deepEqual(s.terminal, ['~ main', '❯ a medias']);
   assert.deepEqual(await terminalWrites(), writes);
   await assertHealthy();
@@ -409,6 +410,8 @@ test('la vista previa ajusta todos los paneles divididos', async () => {
   await ui.page.click('#split-col-btn');
   await eventually((s) => s.panes === 2);
   const cols = () => ui.page.evaluate(() => window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols));
+  // El panel nuevo se mide primero a medio acomodar; apilados, los dos terminan con el mismo ancho.
+  await ui.page.waitForFunction(() => new Set(window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols)).size === 1);
   const before = await cols();
   await ui.page.click(folder('notas.md'));
   await ui.page.waitForTimeout(500);
