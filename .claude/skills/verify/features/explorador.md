@@ -13,7 +13,7 @@ ui run 'cd ..'
 ui click '.explorer-item[data-name="notas.md"]'      # vista previa
 ui click '#preview-close'
 ```
-Carpetas de prueba: `Café Divergente/menú.md`, `proyecto/` (con `src/main.rs`) y `notas.md`.
+Carpetas de prueba: `Café Divergente/menú.md`, `proyecto/` (con `src/main.rs` e `informes/`, que tiene nombres largos) y `notas.md`.
 
 Abrir una carpeta la agrega a `silentCds` en `state`, nunca a `writes`, y no deja líneas nuevas en `terminal`. En `snapshot`, `explorer` y `breadcrumb` son la carpeta del panel; `cwd` es la de la terminal. Si hay un programa corriendo (`ui run tui`) la terminal no se mueve y el botón `.explorer-cd-btn` aparece al terminar.
 

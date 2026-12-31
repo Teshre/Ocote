@@ -34,6 +34,7 @@ PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su u
 - **Buscar archivos (Ctrl+P)** (`searcher.js`): comando Rust `search_files(base, query)` → búsqueda recursiva (máx 6 niveles, 50 resultados), salta `node_modules/.git/target/dist/etc`. Orden: exacto → empieza-con → contiene. UI: modal con `window.ocoteExplorerPath` (carpeta del panel) como base. Enter abre preview (archivo) o `cd` (carpeta); Cmd+Enter pega la ruta. Botón lupa en la barra del explorador (junto al `..`).
 
 **Otros:**
+- Los nombres largos los recorta el CSS (`.explorer-name`) según el ancho del panel. No los cortes en JS.
 - Cache de directorios en `explorer.js`: `dirCache` guarda entradas por 30s.
 - `fs_explorer.rs` usa `file_type()` (no `metadata()`) para performance.
 - `window._explorerRefresh()`: re-renderiza la vista actual sin ir al backend.
