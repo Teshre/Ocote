@@ -8,6 +8,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 ## [Sin publicar]
 
 ### Agregado
+- **Aviso antes de pegar varias líneas** cuando el shell o el programa las ejecutaría al recibirlas, como
+  PowerShell o el bash de macOS. Muestra el texto y permite cancelar. zsh y fish no lo necesitan: reciben
+  todo junto y esperan Enter. Se quita en Configuración, General.
 - **La vista previa muestra archivos PDF**, con todas sus páginas y sin conexión.
 - **La vista previa muestra documentos de Word (docx) y hojas de cálculo** (xlsx, xlsm, xlsb, xls y ods),
   con una pestaña por hoja. De cada hoja se ven hasta 1000 filas y 50 columnas.
@@ -27,6 +30,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 ### Corregido
 - **Enter ya no elimina un archivo o carpeta cuando el botón marcado es Cancelar.** Ahora activa el botón
   marcado; con Tab se pasa a Eliminar. También aplica al restaurar la configuración del shell.
+- **En Windows, Ctrl+V pega también dentro de WSL, ssh y otros programas**, con el mismo aviso. Antes solo
+  funcionaba en PowerShell. La lista de atajos ahora incluye Pegar.
+- **Un texto pegado ya no puede traer teclas ocultas.** Con ellas, un texto copiado de una página podía
+  ejecutar comandos al pegarlo, también en zsh y fish.
 - **Ctrl+F ya no tapa los botones de nueva pestaña ni el selector de shell.** La búsqueda ahora tiene su
   lugar en la barra de pestañas y tampoco cubre la primera línea de la terminal. Si no hay espacio, baja
   a la esquina de la terminal.

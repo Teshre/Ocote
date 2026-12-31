@@ -96,7 +96,7 @@ async function connectRealShell(page, id) {
 }
 
 // `shell` (zsh, bash, fish o pwsh) usa ese shell de verdad en lugar del simulado.
-export async function openOcote({ onboarding = false, storage = {}, shell = null } = {}) {
+export async function openOcote({ onboarding = false, storage = {}, shell = null, platform = null } = {}) {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const server = await serveFrontend();
   const browser = await chromium.launch();
@@ -113,6 +113,9 @@ export async function openOcote({ onboarding = false, storage = {}, shell = null
   await page.addInitScript((v) => {
     for (const [key, value] of Object.entries(v)) localStorage.setItem(key, value);
   }, values);
+  if (platform) {
+    await page.addInitScript((p) => Object.defineProperty(navigator, 'platform', { get: () => p }), platform);
+  }
   const stopShell = shell ? await connectRealShell(page, shell) : () => {};
   await page.addInitScript({ path: path.join(here, 'mock-backend.js') });
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
