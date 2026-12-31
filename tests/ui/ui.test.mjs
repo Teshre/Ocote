@@ -437,6 +437,46 @@ test('el tipo de archivo se lee dentro del ícono', async () => {
   }
 });
 
+test('al eliminar, Enter activa el botón marcado: empieza en Cancelar', async () => {
+  const { keyboard } = ui.page;
+  const askDelete = async (name) => {
+    await ui.page.click(folder(name), { button: 'right' });
+    await ui.page.click('.ctx-item[data-action="delete"]');
+    await ui.page.waitForSelector('.ocote-confirm-cancel:focus');
+  };
+  await askDelete('notas.md');
+  assert.equal(await ui.page.$eval('.ocote-confirm-cancel', (el) => getComputedStyle(el).outlineStyle), 'solid',
+    'Cancelar se ve marcado aunque el diálogo se abra con el ratón');
+  await keyboard.press('Escape');
+  const closed = () => ui.page.waitForSelector('.ocote-confirm-cancel', { state: 'detached' });
+  const deleted = async () => (await ui.mock()).calls
+    .filter((c) => c.command.startsWith('delete_item')).map((c) => c.args.path.split('/').pop());
+
+  for (const name of ['notas.md', 'proyecto']) {
+    await askDelete(name);
+    await keyboard.press('Enter');
+    await closed();
+    await askDelete(name);
+    await keyboard.press('Escape');
+    await closed();
+  }
+  // El foco no sale del diálogo: dos Tab regresan a Cancelar.
+  await askDelete('notas.md');
+  await keyboard.press('Tab');
+  await keyboard.press('Tab');
+  await keyboard.press('Enter');
+  await closed();
+  assert.deepEqual(await deleted(), []);
+
+  await askDelete('notas.md');
+  await keyboard.press('Tab');
+  await keyboard.press('Enter');
+  await closed();
+  await eventually((s) => !s.explorer.includes('notas.md'));
+  assert.deepEqual(await deleted(), ['notas.md']);
+  await assertHealthy();
+});
+
 test('hacer clic en el nombre que se está editando no abre el archivo', async () => {
   await ui.page.click(folder('notas.md'), { button: 'right' });
   await ui.page.click('.ctx-item[data-action="rename"]');

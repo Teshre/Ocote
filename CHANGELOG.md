@@ -25,6 +25,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 - Los mensajes de la vista previa siguen el idioma elegido.
 
 ### Corregido
+- **Enter ya no elimina un archivo o carpeta cuando el botón marcado es Cancelar.** Ahora activa el botón
+  marcado; con Tab se pasa a Eliminar. También aplica al restaurar la configuración del shell.
 - **Ctrl+F ya no tapa los botones de nueva pestaña ni el selector de shell.** La búsqueda ahora tiene su
   lugar en la barra de pestañas y tampoco cubre la primera línea de la terminal. Si no hay espacio, baja
   a la esquina de la terminal.

@@ -18,7 +18,7 @@ El explorador sincroniza desde `window.onShellCwdChanged(cwd)`, llamado por el h
 PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su ubicación interna). Por eso el polling `get_shell_cwd` (que lee el cwd del proceso) revierte el sync. Solución: `explorer.js` marca shells que emiten OSC 6731 en `_oscShells` y el polling los ignora (el OSC es autoritativo). El polling queda solo para passthrough.
 
 **Operaciones de archivo:**
-- **`ocoteConfirm(message)`** en `explorer.js`: reemplaza `window.confirm()` (no funciona en WKWebView). Devuelve `Promise<boolean>`. Foco en Cancelar por defecto.
+- **`ocoteConfirm(message)`** en `explorer.js`: reemplaza `window.confirm()` (no funciona en WKWebView). Devuelve `Promise<boolean>`. Foco en Cancelar por defecto. Enter activa el botón enfocado, nunca confirma por su cuenta; Tab se queda dentro del diálogo.
 - **Borrado de carpetas**: primero `count_dir_entries()` para mostrar el número en el confirm; luego `delete_item_recursive()` con `remove_dir_all`. Flujo separado para archivos (usa `delete_item` existente).
 - **Redimensionamiento**: `resizer.js` escucha `mousedown/move/up` en los handles. Desactiva `transition: none` durante el drag para evitar lag. MutationObserver reactiva/oculta el handle según el estado del panel.
 - **Preview** (`preview.js`): `read_text_file()` para código/texto; `read_file_base64()` para imágenes y PDF (`pdf-preview.js`, con pdf.js en `lib/pdfjs`). Highlight.js corre en el frontend, no en Rust.
