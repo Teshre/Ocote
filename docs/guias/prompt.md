@@ -70,3 +70,8 @@ Los renders NO hardcodean colores. Todos usan `OCOTE_THEMES.getCurrentTokens()` 
 - Popup de autocompletado se posiciona debajo del cursor usando `cursorY` y `lineHeight`.
 - El autocompletado no aparece si hay un comando en primer plano (OSC 133) o si está activo el buffer alterno.
 - El autocompletado borra lo escrito con `` (no ``). No lo cambies sin probar con powerlevel10k.
+
+**Pegar (`guardPaste` en `terminal.js`):**
+- zsh, fish y bash 5.1+ activan el modo 2004 y reciben lo pegado como un bloque: no hay aviso. PowerShell, el bash 3.2 de macOS y programas como `cat` no lo activan: se avisa si el texto trae saltos de línea.
+- Se quitan los caracteres de control antes de pegar. `ESC[201~` o Ctrl+C dentro del texto terminan el bloque y el resto se ejecutaría.
+- Todo lo que pegue texto del usuario debe pasar por ahí, no por `write_to_shell`.

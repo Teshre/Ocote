@@ -43,6 +43,7 @@
     // Notificaciones: 'false' explícito = desactivado; cualquier otra cosa = activado
     systemNotifications: localStorage.getItem('ocote_system_notifications') !== 'false',
     notifThreshold:      parseInt(localStorage.getItem('ocote_notif_threshold') || DEFAULTS.notifThreshold),
+    pasteWarning:        localStorage.getItem('ocote_paste_warning') !== 'false',   // lo lee terminal.js
   };
 
   // ── Helpers de aplicación ───────────────────────────────────────────────
@@ -198,6 +199,9 @@
     if (notifToggle) notifToggle.checked = state.systemNotifications;
     syncNotifThresholdVisibility();
 
+    const pasteToggle = document.getElementById('toggle-paste-warning');
+    if (pasteToggle) pasteToggle.checked = state.pasteWarning;
+
     // Workspaces (estado real desde OCOTE_WORKSPACES)
     const wsToggle = document.getElementById('toggle-workspaces');
     if (wsToggle) wsToggle.checked = window.OCOTE_WORKSPACES?.isEnabled?.() || false;
@@ -227,6 +231,7 @@
     localStorage.setItem('ocote_scrollback',           state.scrollback);
     localStorage.setItem('ocote_system_notifications', state.systemNotifications ? 'true' : 'false');
     localStorage.setItem('ocote_notif_threshold',      state.notifThreshold);
+    localStorage.setItem('ocote_paste_warning',        state.pasteWarning ? 'true' : 'false');
   }
 
   // ── Tabs del modal ────────────────────────────────────────────────────────
@@ -500,6 +505,11 @@
     state.systemNotifications = e.target.checked;
     persist();
     syncNotifThresholdVisibility();
+  });
+
+  document.getElementById('toggle-paste-warning')?.addEventListener('change', (e) => {
+    state.pasteWarning = e.target.checked;
+    persist();
   });
 
   // Toggle de workspaces (opt-in) — delega en OCOTE_WORKSPACES

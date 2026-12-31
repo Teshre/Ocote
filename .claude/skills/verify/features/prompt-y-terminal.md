@@ -24,3 +24,4 @@ Comprueba `prompts` (lo dibujado encima) contra `terminal` (el texto de xterm). 
 - `minimal` y `passthrough` no dibujan nada encima: `prompts` vacío es correcto.
 - En pantalla completa no debe haber prompts ni sugerencias.
 - El shell simulado solo entiende `cd`, `ls`, `echo`, `false`, `clear`, `lines` y `tui`.
+- El shell simulado no activa el pegado en bloque: pegar varias líneas siempre muestra el aviso. `paste.test.mjs` lo prueba con shells reales.
