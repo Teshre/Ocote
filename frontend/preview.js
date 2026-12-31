@@ -1,15 +1,18 @@
 // preview.js — Panel de preview de archivos
 // Se abre al hacer clic en un archivo del explorador. Cada pestaña tiene la suya.
 // Muestra el contenido con syntax highlighting (highlight.js) para texto,
-// o la imagen inline para formatos gráficos.
+// la imagen inline para formatos gráficos, o las páginas de un PDF.
 
-const IMAGE_EXTS = new Set([
-    'png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'svg', 'avif',
-]);
+// Extensión → tipo. HEIC y TIFF dependen del sistema: macOS los abre; WebView2 no.
+const IMAGE_TYPES = {
+    png: 'png', apng: 'apng', jpg: 'jpeg', jpeg: 'jpeg', jfif: 'jpeg', gif: 'gif',
+    webp: 'webp', ico: 'x-icon', bmp: 'bmp', svg: 'svg+xml', avif: 'avif',
+    heic: 'heic', heif: 'heif', tif: 'tiff', tiff: 'tiff',
+};
 
 const LARGE_FILE_WARN = 512 * 1024; // 512KB — mostrar warning
 
-// Cada pestaña conserva su archivo abierto: tabId → { name, el, scrollTop, scrollLeft }.
+// Cada pestaña conserva su archivo abierto: tabId → { name, el, scrollTop, scrollLeft, dispose }.
 // Se guarda el contenido ya cargado y no la ruta: al volver, el shell puede estar
 // en otra carpeta y el backend rechazaría leer el archivo de nuevo.
 const _previews = new Map();
@@ -27,12 +30,16 @@ function openPreview(filePath, fileName) {
     // escribe en el suyo y no pisa a este.
     const el = document.createElement('div');
     el.className = 'preview-doc';
-    el.innerHTML = '<div id="preview-loading">Cargando...</div>';
-    _previews.set(tabId, { name: fileName, el, scrollTop: 0, scrollLeft: 0 });
+    el.innerHTML = `<div id="preview-loading">${escapeHtml(window.I18N.get('preview.loading'))}</div>`;
+    const preview = { name: fileName, el, scrollTop: 0, scrollLeft: 0, dispose: null };
+    dropPreview(tabId);
+    _previews.set(tabId, preview);
 
     const ext = fileName.split('.').pop()?.toLowerCase();
-    if (IMAGE_EXTS.has(ext)) {
-        loadImagePreview(filePath, el);
+    if (Object.hasOwn(IMAGE_TYPES, ext)) {
+        loadImagePreview(filePath, el, IMAGE_TYPES[ext]);
+    } else if (ext === 'pdf') {
+        loadPdfPreview(filePath, preview, () => _previews.get(tabId) === preview);
     } else {
         loadTextPreview(filePath, el);
     }
@@ -41,9 +48,15 @@ function openPreview(filePath, fileName) {
     refitTerminals();
 }
 
+// Olvida la vista previa de la pestaña y libera su PDF, si tenía uno.
+function dropPreview(tabId) {
+    _previews.get(tabId)?.dispose?.();
+    _previews.delete(tabId);
+}
+
 function closePreview() {
     const tabId = activeTabId();
-    _previews.delete(tabId);
+    dropPreview(tabId);
     renderPreview(tabId);
     refitTerminals();
 }
@@ -72,7 +85,7 @@ function showTabPreview(tabId) {
 }
 
 function forgetTabPreview(tabId) {
-    _previews.delete(tabId);
+    dropPreview(tabId);
     if (tabId === _shownTabId) renderPreview(tabId);
 }
 
@@ -116,39 +129,53 @@ async function loadTextPreview(filePath, contentEl) {
 
         contentEl.innerHTML = `<pre><code class="hljs">${highlighted}</code></pre>`;
     } catch (err) {
-        // No se pudo leer como texto → mostrar como no soportado
-        contentEl.innerHTML = `
-            <div class="preview-unsupported">
-                <div class="preview-icon">🔍</div>
-                <div>No se puede mostrar el contenido de este archivo.</div>
-                <div style="margin-top:8px;font-size:10px;opacity:0.5">${escapeHtml(String(err))}</div>
-            </div>
-        `;
+        showUnsupported(contentEl, '🔍', 'preview.unsupported', err);
     }
 }
 
-async function loadImagePreview(filePath, contentEl) {
+function readBase64(filePath) {
+    return window.__TAURI__.invoke('read_file_base64', {
+        path: filePath,
+        shellId: window.ocoteActiveShellId,
+    });
+}
+
+async function loadImagePreview(filePath, contentEl, type) {
     try {
-        const base64 = await window.__TAURI__.invoke('read_file_base64', {
-            path: filePath,
-            shellId: window.ocoteActiveShellId,
-        });
-        const ext = filePath.split('.').pop()?.toLowerCase();
-        const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-        contentEl.innerHTML = `
-            <div class="preview-image">
-                <img src="data:${mime};base64,${base64}" alt="Preview" />
-            </div>
-        `;
+        const img = new Image();
+        img.alt = '';
+        img.src = `data:image/${type};base64,${await readBase64(filePath)}`;
+        // Falla si está dañada o si este sistema no abre el formato.
+        await img.decode().catch(() => { throw ''; });
+        const box = document.createElement('div');
+        box.className = 'preview-image';
+        box.append(img);
+        contentEl.replaceChildren(box);
     } catch (err) {
-        contentEl.innerHTML = `
-            <div class="preview-unsupported">
-                <div class="preview-icon">🖼</div>
-                <div>No se pudo cargar la imagen.</div>
-                <div style="margin-top:8px;font-size:10px;opacity:0.5">${escapeHtml(String(err))}</div>
-            </div>
-        `;
+        showUnsupported(contentEl, '🖼', 'preview.image_error', err);
     }
+}
+
+// `isOpen` dice si el archivo sigue abierto: pudo cerrarse mientras cargaba.
+async function loadPdfPreview(filePath, preview, isOpen) {
+    try {
+        const dispose = await window.showPdf(await readBase64(filePath), preview.el);
+        if (isOpen()) preview.dispose = dispose;
+        else dispose();
+    } catch (err) {
+        const locked = err?.name === 'PasswordException';
+        showUnsupported(preview.el, '📄', locked ? 'preview.pdf_locked' : 'preview.pdf_error', locked ? '' : err);
+    }
+}
+
+function showUnsupported(contentEl, icon, key, err) {
+    contentEl.innerHTML = `
+        <div class="preview-unsupported">
+            <div class="preview-icon">${icon}</div>
+            <div>${escapeHtml(window.I18N.get(key))}</div>
+            <div style="margin-top:8px;font-size:10px;opacity:0.5">${escapeHtml(String(err))}</div>
+        </div>
+    `;
 }
 
 function escapeHtml(text) {

@@ -5,6 +5,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 
 ---
 
+## [Sin publicar]
+
+### Agregado
+- **La vista previa muestra archivos PDF**, con todas sus páginas y sin conexión.
+- La vista previa intenta abrir imágenes HEIC y TIFF. Depende de que el sistema reconozca el formato.
+
+### Cambiado
+- Las imágenes y los PDF se abren hasta 50 MB. Antes una foto de más de 10 MB no se podía ver.
+- Si una imagen no se puede mostrar, la vista previa lo dice, en vez de dejar un ícono roto.
+- Los mensajes de la vista previa siguen el idioma elegido.
+
 ## [1.1.0] — 2026-12-30 — Navegar sin escribir `cd`, vista previa por pestaña y búsqueda corregida
 
 ### Seguridad

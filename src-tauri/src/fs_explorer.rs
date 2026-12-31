@@ -396,9 +396,12 @@ pub fn read_text_file(
         .map_err(|e| format!("Error al leer '{}': {}", path, e))
 }
 
+/// Límite para imágenes y PDF. Las fotos de un celular y los documentos
+/// escaneados pasan con frecuencia de los 10 MB que bastan para texto.
+const MAX_MEDIA_SIZE: u64 = 50 * 1024 * 1024;
+
 /// Comando Tauri: leer archivo binario y devolverlo como base64.
-/// Útil para imágenes (png, jpg, svg, etc.). El frontend construye una
-/// data URL: `data:image/png;base64,...`.
+/// Lo usa la vista previa de imágenes (como data URL) y de PDF.
 #[tauri::command]
 pub fn read_file_base64(
     path:      String,
@@ -414,11 +417,11 @@ pub fn read_file_base64(
     }
     let meta = std::fs::metadata(&p)
         .map_err(|e| format!("Error al leer metadata de '{}': {}", path, e))?;
-    if meta.len() > MAX_PREVIEW_SIZE {
+    if meta.len() > MAX_MEDIA_SIZE {
         return Err(format!(
             "Archivo demasiado grande para preview ({:.1} MB, máximo {} MB).",
             meta.len() as f64 / 1_048_576.0,
-            MAX_PREVIEW_SIZE / 1_048_576
+            MAX_MEDIA_SIZE / 1_048_576
         ));
     }
     let data = std::fs::read(&p)
