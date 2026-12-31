@@ -7,6 +7,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 
 ## [Sin publicar]
 
+### Agregado
+- **La vista previa muestra archivos PDF**, con todas sus páginas y sin conexión.
+- La vista previa intenta abrir imágenes HEIC y TIFF. Depende de que el sistema reconozca el formato.
+
+### Cambiado
+- Las imágenes y los PDF se abren hasta 50 MB. Antes una foto de más de 10 MB no se podía ver.
+- Si una imagen no se puede mostrar, la vista previa lo dice, en vez de dejar un ícono roto.
+- La vista previa se cierra al cambiar de carpeta.
+- Los archivos binarios se identifican como tales, en vez de sugerir abrirlos en un editor de texto.
+- Los mensajes de la vista previa siguen el idioma elegido.
+
 ### Corregido
 - **Ctrl+F ya no tapa los botones de nueva pestaña ni el selector de shell.** La búsqueda ahora tiene su
   lugar en la barra de pestañas y tampoco cubre la primera línea de la terminal. Si no hay espacio, baja

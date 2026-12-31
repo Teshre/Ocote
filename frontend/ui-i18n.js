@@ -8,6 +8,12 @@
 
   const STRINGS = {
     es: {
+      "preview.loading": "Cargando...",
+      "preview.unsupported": "No se puede mostrar el contenido de este archivo.",
+      "preview.image_error": "No se pudo mostrar la imagen. Puede estar dañada o tener un formato que este sistema no abre.",
+      "preview.pdf_error": "No se pudo mostrar el PDF.",
+      "preview.pdf_locked": "Este PDF está protegido con contraseña.",
+
       // Settings
       'settings.title':         'Configuración',
       'settings.tab.general':   'General',
@@ -128,6 +134,12 @@
     },
 
     en: {
+      "preview.loading": "Loading...",
+      "preview.unsupported": "This file's contents can't be shown.",
+      "preview.image_error": "Couldn't show the image. It may be damaged or in a format this system can't open.",
+      "preview.pdf_error": "Couldn't show the PDF.",
+      "preview.pdf_locked": "This PDF is password-protected.",
+
       'settings.title':         'Settings',
       'settings.tab.general':   'General',
       'settings.tab.appearance':'Appearance',
@@ -245,6 +257,12 @@
     },
 
     pt: {
+      "preview.loading": "Carregando...",
+      "preview.unsupported": "Não é possível mostrar o conteúdo deste arquivo.",
+      "preview.image_error": "Não foi possível mostrar a imagem. Ela pode estar danificada ou em um formato que este sistema não abre.",
+      "preview.pdf_error": "Não foi possível mostrar o PDF.",
+      "preview.pdf_locked": "Este PDF está protegido por senha.",
+
       'settings.title':         'Configurações',
       'settings.tab.general':   'Geral',
       'settings.tab.appearance':'Aparência',
@@ -362,6 +380,12 @@
     },
 
     fr: {
+      "preview.loading": "Chargement...",
+      "preview.unsupported": "Impossible d'afficher le contenu de ce fichier.",
+      "preview.image_error": "Impossible d'afficher l'image. Elle est peut-être endommagée ou dans un format que ce système n'ouvre pas.",
+      "preview.pdf_error": "Impossible d'afficher le PDF.",
+      "preview.pdf_locked": "Ce PDF est protégé par un mot de passe.",
+
       'settings.title':         'Paramètres',
       'settings.tab.general':   'Général',
       'settings.tab.appearance':'Apparence',
@@ -479,6 +503,12 @@
     },
 
     de: {
+      "preview.loading": "Wird geladen...",
+      "preview.unsupported": "Der Inhalt dieser Datei kann nicht angezeigt werden.",
+      "preview.image_error": "Das Bild konnte nicht angezeigt werden. Es ist möglicherweise beschädigt oder hat ein Format, das dieses System nicht öffnet.",
+      "preview.pdf_error": "Das PDF konnte nicht angezeigt werden.",
+      "preview.pdf_locked": "Dieses PDF ist passwortgeschützt.",
+
       'settings.title':         'Einstellungen',
       'settings.tab.general':   'Allgemein',
       'settings.tab.appearance':'Erscheinungsbild',
