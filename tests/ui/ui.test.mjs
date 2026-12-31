@@ -497,6 +497,36 @@ test('Ctrl+F: borrar el texto o cerrar quita los resaltados de todas las pestañ
   await assertHealthy();
 });
 
+test('Ctrl+F: volver a la terminal termina la búsqueda y se puede buscar otra cosa', async () => {
+  const marks = () => ui.page.locator('.xterm-decoration').count();
+  const until = async (check) => {
+    for (let i = 0; i < 60 && !check(await marks()); i++) await ui.page.waitForTimeout(50);
+    assert.ok(check(await marks()), `resaltados: ${await marks()}`);
+  };
+  await ui.run('echo aguja');
+  await ui.run('echo pajar');
+  await ui.page.keyboard.press('Control+f');
+  await ui.page.keyboard.type('aguja');
+  await until((n) => n > 0);
+
+  // Lo que se escribe después en la terminal no es parte de la búsqueda.
+  await ui.page.locator('.terminal-pane .xterm-screen').click();
+  assert.ok(await marks() > 0, 'un clic para leer o copiar conserva los resaltados');
+  await ui.page.keyboard.type('cd aguja');
+  await eventually((s) => s.terminal.at(-1).includes('cd aguja'));
+  await ui.page.waitForTimeout(400);   // el SearchAddon repite la búsqueda 200 ms después de cada texto
+  assert.equal(await marks(), 0);
+
+  // Ctrl+F con la barra abierta regresa a ella; escribir reemplaza lo anterior.
+  await ui.page.keyboard.press('Control+f');
+  await ui.page.waitForTimeout(400);
+  assert.equal(await marks(), 0, 'no repite sola la búsqueda anterior');
+  await ui.page.keyboard.type('pajar');
+  assert.equal(await ui.page.inputValue('#tsb-input'), 'pajar');
+  await until((n) => n > 0);
+  await assertHealthy();
+});
+
 test('Ctrl+F no tapa los botones ni cambia el tamaño de la terminal', async () => {
   const buttons = ['#split-row-btn', '#split-col-btn', '#terminal-search-btn', '#tab-new', '#tab-new-shell'];
   const layout = () => ui.page.evaluate((ids) => {
