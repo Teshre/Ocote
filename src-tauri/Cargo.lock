@@ -2479,6 +2479,7 @@ dependencies = [
  "base64 0.22.1",
  "calamine",
  "cocoa",
+ "encoding_rs",
  "objc",
  "portable-pty",
  "rusqlite",

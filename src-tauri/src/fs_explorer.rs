@@ -366,19 +366,19 @@ pub fn git_status(
 /// grandes deben abrirse en un editor externo.
 const MAX_PREVIEW_SIZE: u64 = 10 * 1024 * 1024;
 
-/// `true` si el principio del archivo tiene bytes nulos: un texto UTF-8 no los
-/// lleva, y casi todos los binarios (imágenes de disco, ejecutables, ZIP) sí.
-/// Lee solo 8 KB, así que da igual cuánto pese el archivo.
+/// `true` si el principio del archivo no parece texto. Lee solo 8 KB, así que
+/// da igual cuánto pese.
 fn looks_binary(path: &Path) -> bool {
     use std::io::Read;
     let mut head = Vec::new();
     std::fs::File::open(path)
         .and_then(|f| f.take(8192).read_to_end(&mut head))
-        .is_ok_and(|_| head.contains(&0))
+        .is_ok_and(|_| crate::text_decode::looks_binary(&head))
 }
 
 /// Comando Tauri: leer contenido de un archivo de texto.
-/// Devuelve el contenido como String. Error si el archivo es binario, no
+/// Devuelve el contenido como String, sea cual sea su codificación; de un RTF,
+/// solo su texto. Error si el archivo es binario, no
 /// existe, excede MAX_PREVIEW_SIZE, o está fuera del cwd del shell.
 /// El frontend usa esto para mostrar el preview de código/texto.
 #[tauri::command]
@@ -407,8 +407,14 @@ pub fn read_text_file(
             MAX_PREVIEW_SIZE / 1_048_576
         ));
     }
-    std::fs::read_to_string(&p)
-        .map_err(|e| format!("Error al leer '{}': {}", path, e))
+    let data = std::fs::read(&p)
+        .map_err(|e| format!("Error al leer '{}': {}", path, e))?;
+    let is_rtf = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("rtf"));
+    if let Some(text) = is_rtf.then(|| crate::text_decode::rtf_to_text(&data)).flatten() {
+        return Ok(text);
+    }
+    crate::text_decode::decode(&data)
+        .ok_or_else(|| "Es un archivo binario, no de texto.".to_string())
 }
 
 /// Límite para imágenes, PDF y documentos. Las fotos de un celular y los documentos

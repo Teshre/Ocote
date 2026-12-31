@@ -33,6 +33,9 @@ base64 = "0.22"
 # Rust 1.75 o posterior; las más nuevas piden una versión mucho más reciente.
 calamine = { version = "0.30.1", features = ["dates"] }
 
+# Textos que no están en UTF-8, comunes en Windows.
+encoding_rs = "0.8"
+
 # Para conocer el tamaño real de un docx o xlsx antes de abrirlo. Misma versión
 # que ya usa calamine.
 zip = { version = "4.6", default-features = false, features = ["deflate"] }

@@ -21,6 +21,7 @@ PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su u
 - **Borrado de carpetas**: primero `count_dir_entries()` para mostrar el número en el confirm; luego `delete_item_recursive()` con `remove_dir_all`. Flujo separado para archivos (usa `delete_item` existente).
 - **Redimensionamiento**: `resizer.js` escucha `mousedown/move/up` en los handles. Desactiva `transition: none` durante el drag para evitar lag. MutationObserver reactiva/oculta el handle según el estado del panel.
 - **Preview** (`preview.js`): `read_text_file()` para código/texto; `read_file_base64()` para imágenes y PDF (`pdf-preview.js`, con pdf.js en `lib/pdfjs`). Highlight.js corre en el frontend, no en Rust.
+- **Codificaciones** (`text_decode.rs`): UTF-8, UTF-16 con BOM y, si no es ninguna, Windows-1252. De un RTF se muestra solo el texto.
 - **Word** (`office-preview.js`, docx-preview en `lib/docx`): se dibuja en un shadow root para que los estilos del documento no toquen la app. Se quitan los enlaces, que sacarían a la ventana de Ocote.
 - **Hojas de cálculo** (`spreadsheet.rs`, crate `calamine`): Rust devuelve una hoja a la vez como texto. Las fórmulas llegan con su último resultado guardado, y los números sin su formato (moneda, porcentaje).
 - Un clic en un archivo abre la vista previa. Cada pestaña conserva la suya (`showTabPreview`, `forgetTabPreview`) y se cierra al salir de la carpeta (`closePreviewIfMoved`).
