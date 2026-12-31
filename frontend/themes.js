@@ -82,6 +82,13 @@
     return `#${h(c.r)}${h(c.g)}${h(c.b)}`;
   }
 
+  /** Mezcla opaca de dos hex: t=0 devuelve `a`, t=1 devuelve `b`. */
+  function mix(a, b, t) {
+    const x = toRgb(a), y = toRgb(b);
+    const h = (k) => Math.round(x[k] + (y[k] - x[k]) * t).toString(16).padStart(2, '0');
+    return `#${h('r')}${h('g')}${h('b')}`;
+  }
+
   // ── Generar un tema completo desde su entrada base16 ──────────────────────
   function buildTheme(d) {
     const isLight = d.type === 'light';
@@ -148,7 +155,16 @@
       accent, green: n[2], blue: n[4], warning: n[3], comment: d.comment, fg: d.fg,
     };
 
-    return { name: d.name, type: d.type, desc: d.desc, xterm, css, tokens };
+    // ── Resultados de Ctrl+F ────────────────────────────────────────────────
+    // El actual es un bloque sólido; los demás, un tinte del mismo acento.
+    // Siempre hex opaco: xterm ignora el alpha en el fondo de una decoración.
+    const search = {
+      // En claro el acento se oscurece un poco para que el texto encima se lea.
+      activeBg: isLight ? mix(accent, d.fg, 0.2) : accent, activeFg: d.cursorText, activeBorder: d.fg,
+      matchBg: mix(d.bg, accent, 0.3), matchFg: d.fg, matchBorder: mix(d.bg, accent, 0.7),
+    };
+
+    return { name: d.name, type: d.type, desc: d.desc, xterm, css, tokens, search };
   }
 
   // ── Construir THEMES + TOKENS desde los datos ─────────────────────────────
@@ -156,7 +172,7 @@
   const TOKENS = {};
   for (const d of OCOTE_THEME_DATA) {
     const t = buildTheme(d);
-    THEMES[d.id] = { name: t.name, type: t.type, desc: t.desc, xterm: t.xterm, css: t.css };
+    THEMES[d.id] = { name: t.name, type: t.type, desc: t.desc, xterm: t.xterm, css: t.css, search: t.search };
     TOKENS[d.id] = t.tokens;
   }
 
@@ -184,6 +200,7 @@
     }
 
     window.OCOTE_PROMPT?.refresh?.();
+    window.terminalSearchRefresh?.();
   }
 
   /** Tokens semánticos del tema activo (accent, green, blue, comment, warning, fg, bg). */
@@ -192,6 +209,11 @@
     const tokens = TOKENS[themeId] ?? TOKENS[DEFAULT_THEME];
     const theme = THEMES[themeId] ?? THEMES[DEFAULT_THEME];
     return { ...tokens, bg: theme.xterm.background };
+  }
+
+  /** Colores de los resultados de Ctrl+F en el tema activo. */
+  function getSearchColors() {
+    return (THEMES[localStorage.getItem('ocote_theme')] ?? THEMES[DEFAULT_THEME]).search;
   }
 
   /** Lista de temas para el picker de Settings (en orden de OCOTE_THEME_DATA).
@@ -216,5 +238,6 @@
     applyTheme,
     getThemeList,
     getCurrentTokens,
+    getSearchColors,
   };
 })();

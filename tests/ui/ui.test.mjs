@@ -359,6 +359,73 @@ test('Ctrl+F busca en la terminal y Escape cierra', async () => {
   await eventually((s) => !s.open.includes('terminalSearch'));
 });
 
+// Lo que se ve de cada letra resaltada: color de fondo y de texto, como [r, g, b]. xterm pinta cada una en su span.
+const matches = () => ui.page.evaluate(() => {
+  const rgb = (color) => color.match(/[\d.]+/g).map(Number).slice(0, 3);
+  return [...document.querySelectorAll('.xterm-rows span')]
+    .filter((el) => el.style.backgroundColor)
+    .map((el) => ({ bg: rgb(getComputedStyle(el).backgroundColor), fg: rgb(getComputedStyle(el).color), active: el.classList.contains('xterm-decoration-top') }));
+});
+const luminance = (rgb) => rgb.map((v) => v / 255)
+  .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+test('Ctrl+F: el resultado actual destaca y se lee en los 8 temas', async () => {
+  await ui.run('echo aguja');
+  await ui.page.keyboard.press('Control+f');
+  await ui.page.keyboard.type('aguja');
+  const themes = await ui.page.evaluate(() => window.OCOTE_THEMES.getThemeList().map(({ id, bg }) => ({ id, bg })));
+  assert.equal(themes.length, 8);
+  for (const { id, bg } of themes) {
+    // Cambia el tema con la búsqueda abierta: los resultados deben repintarse.
+    const solid = await ui.page.evaluate((theme) => {
+      localStorage.setItem('ocote_theme', theme);
+      window.OCOTE_THEMES.applyTheme(theme);
+      return window.OCOTE_THEMES.getSearchColors().activeBg;
+    }, id);
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    let seen;
+    for (let i = 0; i < 60; i++) {
+      seen = await matches();
+      if (seen.length === 10 && seen.some((m) => m.active && String(m.bg) === String(hex(solid)))) break;
+      await ui.page.waitForTimeout(50);
+    }
+    const active = seen.filter((m) => m.active);
+    const [other] = seen.filter((m) => !m.active);
+    assert.ok(active.length === 5 && other, `${id}: ${JSON.stringify(seen)}`);
+    assert.deepEqual(active[0].bg, hex(solid), id);
+    assert.ok(contrast(active[0].bg, hex(bg)) >= 3, `${id}: el actual no destaca del fondo`);
+    assert.ok(contrast(active[0].bg, other.bg) >= 2, `${id}: el actual se confunde con los demás`);
+    for (const m of seen) assert.ok(contrast(m.bg, m.fg) >= 4.5, `${id}: texto ilegible ${contrast(m.bg, m.fg)}`);
+  }
+  await assertHealthy();
+});
+
+test('Ctrl+F: borrar el texto o cerrar quita los resaltados de todas las pestañas', async () => {
+  await ui.run('echo aguja');
+  await ui.page.keyboard.press('Control+f');
+  await ui.page.keyboard.type('aguja');
+  const marks = () => ui.page.locator('.xterm-decoration').count();
+  const until = async (check) => {
+    for (let i = 0; i < 60 && !check(await marks()); i++) await ui.page.waitForTimeout(50);
+    assert.ok(check(await marks()), `resaltados: ${await marks()}`);
+  };
+  await until((n) => n > 0);
+  await ui.page.fill('#tsb-input', '');
+  await until((n) => n === 0);
+  await ui.page.fill('#tsb-input', 'aguja');
+  await until((n) => n > 0);
+  await ui.page.dispatchEvent('#tab-new', 'click');   // la barra de búsqueda lo tapa a este ancho
+  await eventually((s) => s.tabs.length === 2);
+  await ui.page.click('#tsb-close');
+  await until((n) => n === 0);
+  await assertHealthy();
+});
+
 test('Configuración: las cuatro secciones abren y el tema se aplica', async () => {
   await ui.page.click('#settings-btn');
   for (const tab of ['general', 'shell', 'aliases', 'appearance']) {

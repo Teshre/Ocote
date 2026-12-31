@@ -2415,15 +2415,6 @@ button:focus-visible {
   color: var(--text-primary);
 }
 
-/* Colores de highlight del SearchAddon de xterm.js */
-.xterm-find-result-decoration {
-  outline: 1px solid rgba(232, 132, 58, 0.5) !important;
-}
-.xterm-find-active-result-decoration {
-  outline: 2px solid var(--accent) !important;
-  background-color: rgba(232, 132, 58, 0.3) !important;
-}
-
 /* ── Buscador de archivos (Ctrl+P) ───────────────────────────────────────── */
 
 /* Backdrop */
