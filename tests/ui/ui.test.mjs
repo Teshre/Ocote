@@ -550,6 +550,9 @@ test('la vista previa muestra un documento de Word al ancho del panel', async ()
   assert.equal(await pages.count(), 2);
   assert.match(await pages.first().textContent(), /Contrato de encordado.*señora Núñez.*Multifilamento/s);
   await ui.page.waitForFunction(() => document.querySelector('.preview-doc > div').shadowRoot.querySelector('img')?.naturalWidth === 900, null, { timeout: 3000 });
+  // Las viñetas no dependen de la fuente Symbol.
+  const css = await ui.page.evaluate(() => [...document.querySelector('.preview-doc > div').shadowRoot.querySelectorAll('style')].map((s) => s.textContent).join());
+  assert.ok(css.includes('•') && !/[\uf000-\uf0ff]|\\f0/i.test(css));
   const page = await pages.first().boundingBox();
   const panel = await ui.page.locator('#preview-content').boundingBox();
   assert.ok(page.x > panel.x + 5 && page.x + page.width < panel.x + panel.width - 5, `${JSON.stringify(page)} en ${JSON.stringify(panel)}`);

@@ -19,6 +19,12 @@ function loadDocxLibs() {
     return _docxLibs;
 }
 
+// Word guarda las viñetas como códigos de las fuentes Symbol y Wingdings. Donde no
+// están instaladas se verían como un cuadro: se cambian por su signo equivalente.
+const BULLETS = {
+    '\uf0b7': '•', '\uf0a7': '▪', '\uf0a8': '◻', '\uf0d8': '➢', '\uf0fc': '✓', '\uf076': '❖', '\uf0e0': '→',
+};
+
 async function showWord(base64, el) {
     await loadDocxLibs();
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -35,6 +41,9 @@ async function showWord(base64, el) {
         ignoreLastRenderedPageBreak: false,
         useBase64URL: true,       // la CSP no permite imágenes blob:
         renderAltChunks: false,   // HTML ajeno incrustado en el documento
+    });
+    styles.querySelectorAll('style').forEach((style) => {
+        style.textContent = style.textContent.replace(/[\uf000-\uf0ff]/g, (c) => BULLETS[c] ?? '•');
     });
     // Un enlace sacaría a la ventana de Ocote.
     pages.querySelectorAll('a').forEach((a) => a.removeAttribute('href'));
