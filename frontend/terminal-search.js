@@ -23,22 +23,24 @@
   if (!bar || !input) return; // guard: HTML no cargado aún
 
   // ── Opciones de búsqueda para el SearchAddon ───────────────────────────────
-  const SEARCH_OPTS = {
-    caseSensitive: false,
-    wholeWord:     false,
-    regex:         false,
-    incremental:   true,   // resaltar mientras se escribe
-    decorations: {
-      // Colores sobrescritos por .xterm-find-result-decoration en theme.css,
-      // pero el addon necesita valores no vacíos para activar las decoraciones.
-      matchBackground:              'rgba(232,132,58,0.25)',
-      matchBorder:                  'rgba(232,132,58,0.5)',
-      matchOverviewRuler:           '#E8843A',
-      activeMatchBackground:        'rgba(232,132,58,0.45)',
-      activeMatchBorder:            '#E8843A',
-      activeMatchColorOverviewRuler:'#E8843A',
-    },
-  };
+  // Se arman en cada búsqueda porque los colores dependen del tema activo.
+  function searchOpts() {
+    const c = window.OCOTE_THEMES.getSearchColors();
+    return {
+      caseSensitive: false,
+      wholeWord:     false,
+      regex:         false,
+      incremental:   true,   // resaltar mientras se escribe
+      decorations: {
+        matchBackground:               c.matchBg,
+        matchBorder:                   c.matchBorder,
+        matchOverviewRuler:            c.matchBorder,
+        activeMatchBackground:         c.activeBg,
+        activeMatchBorder:             c.activeBorder,
+        activeMatchColorOverviewRuler: c.activeBg,
+      },
+    };
+  }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -46,6 +48,11 @@
   function getSearchAddon() {
     const tab = window.TAB_MANAGER?.getTab(window.ocoteActiveShellId);
     return tab?.searchAddon ?? null;
+  }
+
+  // Quita los resaltados de todos los panes: se pudo buscar en varios sin cerrar la barra.
+  function clearAll() {
+    window.TAB_MANAGER?.getAllTabs().forEach(([, pane]) => pane.searchAddon?.clearDecorations());
   }
 
   // ── Abrir / cerrar ─────────────────────────────────────────────────────────
@@ -69,12 +76,11 @@
     toggleBtn?.classList.remove('active');
     countEl.textContent = '';
 
-    // Limpiar los highlights del terminal
+    clearAll();
     const sa = getSearchAddon();
     if (sa) {
-      try { sa.clearDecorations?.(); } catch (_) {}
       // findNext con string vacío limpia highlights en algunas versiones
-      try { sa.findNext('', SEARCH_OPTS); } catch (_) {}
+      try { sa.findNext('', searchOpts()); } catch (_) {}
     }
 
     // Devolver foco al terminal activo
@@ -93,7 +99,7 @@
   function onInput() {
     clearTimeout(searchTimer);
     const q = input.value;
-    if (!q) { countEl.textContent = ''; return; }
+    if (!q) { countEl.textContent = ''; clearAll(); return; }
     // Pequeño debounce mientras se escribe rápido
     searchTimer = setTimeout(() => findNext(true), 80);
   }
@@ -104,7 +110,7 @@
     const sa = getSearchAddon();
     if (!sa || !q) { countEl.textContent = ''; return; }
 
-    const found = sa.findNext(q, SEARCH_OPTS);
+    const found = sa.findNext(q, searchOpts());
     updateCount(found);
   }
 
@@ -113,7 +119,7 @@
     const sa = getSearchAddon();
     if (!sa || !q) { countEl.textContent = ''; return; }
 
-    const found = sa.findPrevious(q, SEARCH_OPTS);
+    const found = sa.findPrevious(q, searchOpts());
     updateCount(found);
   }
 
@@ -174,8 +180,16 @@
     }
   }, true); // capture phase
 
+  // Al cambiar de tema, los resultados ya pintados conservan los colores anteriores.
+  function refresh() {
+    if (!isOpen()) return;
+    getSearchAddon()?.clearDecorations();
+    findNext();
+  }
+
   // ── API pública ────────────────────────────────────────────────────────────
   window.terminalSearchOpen  = open;
   window.terminalSearchClose = close;
+  window.terminalSearchRefresh = refresh;
 
 })();

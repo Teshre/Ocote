@@ -22,6 +22,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
   la terminal tampoco sigue al panel; ahí el botón escribe el `cd`.
 
 ### Corregido
+- **Ctrl+F: el resultado actual se distingue en todos los temas.** Ahora es un bloque sólido con el
+  color de acento del tema, y los demás resultados llevan un tinte suave del mismo color. Antes el
+  actual era el que menos se veía. Borrar el texto o cerrar quita los resaltados.
 - En bash 4 o posterior el prompt mostraba la ruta completa de la carpeta personal en vez de `~`.
 - Un comando de zsh como `: nota; ls` se confundía con una línea con fecha y perdía su inicio.
 

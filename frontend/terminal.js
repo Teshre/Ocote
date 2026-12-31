@@ -60,6 +60,16 @@ function createTerminalInstance(container) {
 
   // SearchAddon — búsqueda de texto dentro del scrollback del terminal (Ctrl+F).
   // findNext/findPrevious resaltan coincidencias directamente en el canvas de xterm.js.
+  // El addon solo pasa el color de fondo. Aquí se agrega el del texto y se pone el
+  // resultado actual en la capa superior: si no, la selección de xterm lo tapa.
+  const registerDecoration = term.registerDecoration.bind(term);
+  term.registerDecoration = (opts) => {
+    const c = window.OCOTE_THEMES.getSearchColors();
+    const active = opts.backgroundColor === c.activeBg;
+    return registerDecoration({
+      ...opts, foregroundColor: active ? c.activeFg : c.matchFg, layer: active ? 'top' : 'bottom',
+    });
+  };
   const searchAddon = new SearchAddon.SearchAddon();
   term.loadAddon(searchAddon);
 
