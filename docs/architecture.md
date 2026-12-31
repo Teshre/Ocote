@@ -80,7 +80,7 @@ Ocote/
 │   └── theme.css       — Variables CSS + estilos base
 ├── ckb/
 │   └── commands.json   — Fuente de datos de la CKB (editable por humanos)
-├── docs/               — Esta carpeta
+├── docs/               — Esta carpeta (guias/: cómo funciona cada parte)
 ├── CHANGELOG.md        — Historial de cambios por versión
 ├── CLAUDE.md           — Contexto del proyecto para sesiones con IA
 └── package.json        — Scripts de desarrollo (pnpm dev / pnpm build)
