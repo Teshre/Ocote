@@ -13,6 +13,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
   Los que están en el historial y en el registro de Ocote se cuentan una sola vez.
 
 ### Cambiado
+- **Un clic en un archivo del panel lateral abre su vista previa.** Antes hacía falta doble clic o el
+  menú contextual.
+- **Cada pestaña tiene su propia vista previa.** Al cambiar de pestaña el panel muestra el archivo de
+  esa pestaña, o se oculta si no tiene ninguno. Antes seguía mostrando el de la anterior.
 - **Abrir carpetas en el panel lateral ya no llena la terminal de `cd`.** La terminal sigue entrando
   a la carpeta, pero el prompt se actualiza en su lugar: sin líneas nuevas, sin entradas en el
   historial y, salvo en bash, sin perder lo que estuvieras escribiendo. Funciona en zsh, bash, fish

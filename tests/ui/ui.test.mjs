@@ -70,7 +70,7 @@ test('navegar en el panel mueve la terminal sin escribir en ella', async () => {
   assert.deepEqual(s.terminal, ['~/proyecto/src main', '❯ a medias']);
   assert.equal(s.tabs[0].name, 'src');
   assert.equal(s.prompts.length, 1, 'el prompt nuevo reemplaza al anterior');
-  await ui.page.dblclick(folder('main.rs'));
+  await ui.page.click(folder('main.rs'));
   await eventually((x) => x.open.includes('preview'));
   await ui.page.click('#preview-close');
   await ui.page.click('.explorer-bc-segment[data-path="/home/demo"]');
@@ -341,11 +341,79 @@ test('Ctrl+P encuentra un archivo y Enter lo muestra', async () => {
 
 test('la vista previa colorea el código', async () => {
   await ui.page.click('.explorer-item[data-name="proyecto"]');
-  await ui.page.dblclick('.explorer-item[data-name="Cargo.toml"]');
+  await ui.page.click('.explorer-item[data-name="Cargo.toml"]');
   await ui.page.waitForSelector('#preview-content .hljs span', { timeout: 3000 });
   const colors = await ui.page.locator('#preview-content .hljs, #preview-content .hljs span')
     .evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
   assert.ok(new Set(colors).size > 1, colors[0]);
+});
+
+const previewName = () => ui.page.textContent('#preview-filename');
+const tabName = (n) => ui.page.locator('.tab-name').nth(n);
+
+test('un clic en un archivo abre la vista previa y deja el teclado en la terminal', async () => {
+  await ui.page.click(folder('notas.md'));
+  await eventually((s) => s.open.includes('preview'));
+  await ui.page.keyboard.type('ls');
+  await eventually((s) => s.terminal.at(-1).includes('ls'));
+
+  // Doble clic por costumbre: el archivo se lee una sola vez.
+  const reads = async () => (await ui.mock()).calls.filter((c) => c.command === 'read_text_file').length;
+  const before = await reads();
+  await ui.page.dblclick(folder('notas.md'));
+  await ui.page.waitForTimeout(200);
+  assert.equal(await reads(), before + 1);
+  await assertHealthy();
+});
+
+test('hacer clic en el nombre que se está editando no abre el archivo', async () => {
+  await ui.page.click(folder('notas.md'), { button: 'right' });
+  await ui.page.click('.ctx-item[data-action="rename"]');
+  await ui.page.click('.explorer-rename-input');
+  await ui.page.waitForTimeout(200);
+  assert.ok(!(await ui.snapshot()).open.includes('preview'));
+});
+
+test('cada pestaña conserva su propia vista previa', async () => {
+  await ui.page.evaluate(() => window.__mock.addDir('largo', { 'a.txt': 'línea\n'.repeat(500) }));
+  await ui.run('cd largo');
+  await eventually((s) => s.explorer.includes('a.txt'));
+  await ui.page.click(folder('a.txt'));
+  await ui.page.waitForSelector('#preview-content .hljs');
+  await ui.page.evaluate(() => { document.getElementById('preview-content').scrollTop = 900; });
+  await ui.run('cd ../proyecto');   // desde aquí el backend ya no dejaría leer a.txt
+
+  await ui.page.click('#tab-new');
+  await eventually((s) => s.tabs.length === 2 && !s.open.includes('preview'));
+  await ui.page.click(folder('notas.md'));
+  await eventually((s) => s.open.includes('preview'));
+
+  await tabName(0).click();
+  await eventually((s) => s.tabs[0].active && s.open.includes('preview'));
+  assert.equal(await previewName(), 'a.txt');
+  assert.equal(await ui.page.evaluate(() => document.getElementById('preview-content').scrollTop), 900);
+
+  // Cerrarla aquí no cierra la de la otra pestaña.
+  await ui.page.click('#preview-close');
+  await eventually((s) => !s.open.includes('preview'));
+  await tabName(1).click();
+  await eventually((s) => s.open.includes('preview'));
+  assert.equal(await previewName(), 'notas.md');
+
+  await ui.page.keyboard.press('Control+w');
+  await eventually((s) => s.tabs.length === 1 && !s.open.includes('preview'));
+  await assertHealthy();
+});
+
+test('la vista previa ajusta todos los paneles divididos', async () => {
+  await ui.page.click('#split-col-btn');
+  await eventually((s) => s.panes === 2);
+  const cols = () => ui.page.evaluate(() => window.TAB_MANAGER.getAllTabs().map(([, p]) => p.term.cols));
+  const before = await cols();
+  await ui.page.click(folder('notas.md'));
+  await ui.page.waitForTimeout(500);
+  const after = await cols();
+  assert.ok(after.every((c, i) => c < before[i]), `${before} → ${after}`);
 });
 
 test('Ctrl+F busca en la terminal y Escape cierra', async () => {

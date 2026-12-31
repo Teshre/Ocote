@@ -1,5 +1,5 @@
 // preview.js — Panel de preview de archivos
-// Se abre al hacer doble clic en un archivo del explorador.
+// Se abre al hacer clic en un archivo del explorador. Cada pestaña tiene la suya.
 // Muestra el contenido con syntax highlighting (highlight.js) para texto,
 // o la imagen inline para formatos gráficos.
 
@@ -9,45 +9,77 @@ const IMAGE_EXTS = new Set([
 
 const LARGE_FILE_WARN = 512 * 1024; // 512KB — mostrar warning
 
-let _currentPreviewPath = null;
+// Cada pestaña conserva su archivo abierto: tabId → { name, el, scrollTop, scrollLeft }.
+// Se guarda el contenido ya cargado y no la ruta: al volver, el shell puede estar
+// en otra carpeta y el backend rechazaría leer el archivo de nuevo.
+const _previews = new Map();
+let _shownTabId = null;   // pestaña cuya vista previa está en el panel
+
+function activeTabId() {
+    return window.TAB_MANAGER?.getTab(window.ocoteActiveShellId)?.tabId;
+}
 
 function openPreview(filePath, fileName) {
-    const panel = document.getElementById('preview-panel');
-    const filenameEl = document.getElementById('preview-filename');
-    const contentEl = document.getElementById('preview-content');
-    if (!panel || !contentEl) return;
+    const tabId = activeTabId();
+    if (tabId === undefined) return;
 
-    _currentPreviewPath = filePath;
-    filenameEl.textContent = fileName;
-    panel.classList.remove('hidden');
-    contentEl.innerHTML = '<div id="preview-loading">Cargando...</div>';
+    // Un elemento nuevo por archivo: si el anterior termina de cargar después,
+    // escribe en el suyo y no pisa a este.
+    const el = document.createElement('div');
+    el.className = 'preview-doc';
+    el.innerHTML = '<div id="preview-loading">Cargando...</div>';
+    _previews.set(tabId, { name: fileName, el, scrollTop: 0, scrollLeft: 0 });
 
     const ext = fileName.split('.').pop()?.toLowerCase();
-
     if (IMAGE_EXTS.has(ext)) {
-        loadImagePreview(filePath, contentEl);
+        loadImagePreview(filePath, el);
     } else {
-        loadTextPreview(filePath, contentEl);
+        loadTextPreview(filePath, el);
     }
 
-    // Refit terminal
-    setTimeout(() => {
-        const active = window.TAB_MANAGER?.getTab(window.ocoteActiveShellId);
-        if (active?.fitAddon) active.fitAddon.fit();
-    }, 250);
+    renderPreview(tabId);
+    refitTerminals();
 }
 
 function closePreview() {
-    const panel = document.getElementById('preview-panel');
-    const contentEl = document.getElementById('preview-content');
-    if (panel) panel.classList.add('hidden');
-    if (contentEl) contentEl.innerHTML = '';
-    _currentPreviewPath = null;
+    const tabId = activeTabId();
+    _previews.delete(tabId);
+    renderPreview(tabId);
+    refitTerminals();
+}
 
-    // Refit terminal
+// Pone en el panel la vista previa de la pestaña, o lo oculta si no tiene.
+function renderPreview(tabId) {
+    const contentEl = document.getElementById('preview-content');
+    const preview = _previews.get(tabId);
+    _shownTabId = tabId;
+    document.getElementById('preview-panel').classList.toggle('hidden', !preview);
+    document.getElementById('preview-filename').textContent = preview?.name ?? '';
+    contentEl.replaceChildren(...(preview ? [preview.el] : []));
+    contentEl.scrollTo(preview?.scrollLeft ?? 0, preview?.scrollTop ?? 0);
+}
+
+// tab-manager.js llama a estas dos al cambiar y al cerrar una pestaña.
+function showTabPreview(tabId) {
+    if (tabId === _shownTabId) return;
+    const leaving = _previews.get(_shownTabId);
+    if (leaving) {
+        const contentEl = document.getElementById('preview-content');
+        leaving.scrollTop = contentEl.scrollTop;
+        leaving.scrollLeft = contentEl.scrollLeft;
+    }
+    renderPreview(tabId);
+}
+
+function forgetTabPreview(tabId) {
+    _previews.delete(tabId);
+    if (tabId === _shownTabId) renderPreview(tabId);
+}
+
+// El panel cambia el ancho de todos los paneles divididos, no solo del activo.
+function refitTerminals() {
     setTimeout(() => {
-        const active = window.TAB_MANAGER?.getTab(window.ocoteActiveShellId);
-        if (active?.fitAddon) active.fitAddon.fit();
+        window.TAB_MANAGER?.getAllTabs().forEach(([, pane]) => pane.fitAddon?.fit());
     }, 250);
 }
 
@@ -131,6 +163,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('preview-close')?.addEventListener('click', closePreview);
 });
 
-// Exponer para que explorer.js lo llame desde el doble click
+// Exponer para explorer.js, searcher.js y tab-manager.js
 window.openPreview = openPreview;
 window.closePreview = closePreview;
+window.showTabPreview = showTabPreview;
+window.forgetTabPreview = forgetTabPreview;

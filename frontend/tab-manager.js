@@ -414,6 +414,7 @@
     tab.element.remove();
     tab.container.remove();
     tabs.delete(tabId);
+    window.forgetTabPreview?.(tabId);
 
     if (activeTabId === tabId) {
       activeTabId = null;
@@ -480,6 +481,7 @@
     activeTabId = tabId;
 
     setActivePane(tab.activePaneShellId);
+    window.showTabPreview?.(tabId);   // antes del fit: cambia el ancho disponible
     clearTabStatus(tabId);
     requestAnimationFrame(() => fitTab(tab));
     fireLayoutChanged();
