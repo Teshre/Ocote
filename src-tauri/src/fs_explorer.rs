@@ -114,7 +114,7 @@ fn validate_path_in_roots(
 /// durante el race condition del primer load. Si es `None` o el shell no
 /// existe o no tiene cwd, usa el HOME del usuario (degradación segura: el
 /// shell típicamente arranca en HOME de todos modos).
-fn check_path_for_shell(
+pub(crate) fn check_path_for_shell(
     path:     &str,
     shell_id: Option<&str>,
     pty_state: &tauri::State<crate::pty::PtyState>,
@@ -411,12 +411,26 @@ pub fn read_text_file(
         .map_err(|e| format!("Error al leer '{}': {}", path, e))
 }
 
-/// Límite para imágenes y PDF. Las fotos de un celular y los documentos
+/// Límite para imágenes, PDF y documentos. Las fotos de un celular y los documentos
 /// escaneados pasan con frecuencia de los 10 MB que bastan para texto.
 const MAX_MEDIA_SIZE: u64 = 50 * 1024 * 1024;
 
+pub(crate) fn check_media_size(path: &Path) -> Result<(), String> {
+    let size = std::fs::metadata(path)
+        .map_err(|e| format!("Error al leer metadata de '{}': {}", path.display(), e))?
+        .len();
+    if size > MAX_MEDIA_SIZE {
+        return Err(format!(
+            "Archivo demasiado grande para preview ({:.1} MB, máximo {} MB).",
+            size as f64 / 1_048_576.0,
+            MAX_MEDIA_SIZE / 1_048_576
+        ));
+    }
+    Ok(())
+}
+
 /// Comando Tauri: leer archivo binario y devolverlo como base64.
-/// Lo usa la vista previa de imágenes (como data URL) y de PDF.
+/// Lo usa la vista previa de imágenes (como data URL), de PDF y de Word.
 #[tauri::command]
 pub fn read_file_base64(
     path:      String,
@@ -430,14 +444,10 @@ pub fn read_file_base64(
     if p.is_dir() {
         return Err(format!("Es un directorio, no un archivo: {}", path));
     }
-    let meta = std::fs::metadata(&p)
-        .map_err(|e| format!("Error al leer metadata de '{}': {}", path, e))?;
-    if meta.len() > MAX_MEDIA_SIZE {
-        return Err(format!(
-            "Archivo demasiado grande para preview ({:.1} MB, máximo {} MB).",
-            meta.len() as f64 / 1_048_576.0,
-            MAX_MEDIA_SIZE / 1_048_576
-        ));
+    check_media_size(&p)?;
+    // Un docx es un ZIP que la interfaz descomprime.
+    if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("docx")) {
+        crate::spreadsheet::check_unzipped_size(&p)?;
     }
     let data = std::fs::read(&p)
         .map_err(|e| format!("Error al leer '{}': {}", path, e))?;

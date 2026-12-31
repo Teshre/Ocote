@@ -1,7 +1,8 @@
 // preview.js — Panel de preview de archivos
 // Se abre al hacer clic en un archivo del explorador. Cada pestaña tiene la suya.
 // Muestra el contenido con syntax highlighting (highlight.js) para texto,
-// la imagen inline para formatos gráficos, o las páginas de un PDF.
+// la imagen inline para formatos gráficos, las páginas de un PDF, un documento de
+// Word o una hoja de cálculo.
 
 // Extensión → tipo. HEIC y TIFF dependen del sistema: macOS los abre; WebView2 no.
 const IMAGE_TYPES = {
@@ -9,6 +10,8 @@ const IMAGE_TYPES = {
     webp: 'webp', ico: 'x-icon', bmp: 'bmp', svg: 'svg+xml', avif: 'avif',
     heic: 'heic', heif: 'heif', tif: 'tiff', tiff: 'tiff',
 };
+
+const SHEET_EXTS = new Set(['xlsx', 'xlsm', 'xlsb', 'xls', 'ods']);
 
 const LARGE_FILE_WARN = 512 * 1024; // 512KB — mostrar warning
 
@@ -43,6 +46,10 @@ function openPreview(filePath, fileName) {
         loadImagePreview(filePath, el, IMAGE_TYPES[ext]);
     } else if (ext === 'pdf') {
         loadPdfPreview(filePath, preview, () => _previews.get(tabId) === preview);
+    } else if (ext === 'docx') {
+        loadWordPreview(filePath, el);
+    } else if (SHEET_EXTS.has(ext)) {
+        loadSheetPreview(filePath, el);
     } else {
         loadTextPreview(filePath, el);
     }
@@ -180,6 +187,25 @@ async function loadPdfPreview(filePath, preview, isOpen) {
     } catch (err) {
         const locked = err?.name === 'PasswordException';
         showUnsupported(preview.el, '📄', locked ? 'preview.pdf_locked' : 'preview.pdf_error', locked ? '' : err);
+    }
+}
+
+async function loadWordPreview(filePath, contentEl) {
+    try {
+        await window.showWord(await readBase64(filePath), contentEl);
+    } catch (err) {
+        showUnsupported(contentEl, '📄', 'preview.document_error', err);
+    }
+}
+
+async function loadSheetPreview(filePath, contentEl) {
+    const shellId = window.ocoteActiveShellId;
+    const readSheet = (sheet) =>
+        window.__TAURI__.invoke('read_spreadsheet', { path: filePath, sheet, shellId });
+    try {
+        window.showSheet(await readSheet(0), contentEl, readSheet);
+    } catch (err) {
+        showUnsupported(contentEl, '📄', 'preview.document_error', err);
     }
 }
 

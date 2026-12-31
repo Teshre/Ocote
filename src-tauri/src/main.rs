@@ -13,6 +13,7 @@ mod context;
 mod stats;
 mod aliases;
 mod shell_config;
+mod spreadsheet;
 mod workspaces;
 
 /// Escapa un string para usarlo DENTRO de un literal AppleScript entre comillas.
@@ -220,6 +221,7 @@ fn main() {
             fs_explorer::git_status,
             fs_explorer::read_text_file,
             fs_explorer::read_file_base64,
+            spreadsheet::read_spreadsheet,
             fs_explorer::create_file,
             fs_explorer::create_directory,
             fs_explorer::rename_item,

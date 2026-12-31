@@ -13,6 +13,9 @@
       "preview.image_error": "No se pudo mostrar la imagen. Puede estar dañada o tener un formato que este sistema no abre.",
       "preview.pdf_error": "No se pudo mostrar el PDF.",
       "preview.pdf_locked": "Este PDF está protegido con contraseña.",
+      "preview.document_error": "No se pudo mostrar el documento. Puede estar dañado o protegido con contraseña.",
+      "preview.sheet_truncated": "Se muestra solo el principio de esta hoja.",
+      "preview.sheet_empty": "Hoja vacía",
 
       // Settings
       'settings.title':         'Configuración',
@@ -139,6 +142,9 @@
       "preview.image_error": "Couldn't show the image. It may be damaged or in a format this system can't open.",
       "preview.pdf_error": "Couldn't show the PDF.",
       "preview.pdf_locked": "This PDF is password-protected.",
+      "preview.document_error": "Couldn't show the document. It may be damaged or password-protected.",
+      "preview.sheet_truncated": "Only the beginning of this sheet is shown.",
+      "preview.sheet_empty": "Empty sheet",
 
       'settings.title':         'Settings',
       'settings.tab.general':   'General',
@@ -262,6 +268,9 @@
       "preview.image_error": "Não foi possível mostrar a imagem. Ela pode estar danificada ou em um formato que este sistema não abre.",
       "preview.pdf_error": "Não foi possível mostrar o PDF.",
       "preview.pdf_locked": "Este PDF está protegido por senha.",
+      "preview.document_error": "Não foi possível mostrar o documento. Ele pode estar danificado ou protegido por senha.",
+      "preview.sheet_truncated": "Apenas o início desta planilha é mostrado.",
+      "preview.sheet_empty": "Planilha vazia",
 
       'settings.title':         'Configurações',
       'settings.tab.general':   'Geral',
@@ -385,6 +394,9 @@
       "preview.image_error": "Impossible d'afficher l'image. Elle est peut-être endommagée ou dans un format que ce système n'ouvre pas.",
       "preview.pdf_error": "Impossible d'afficher le PDF.",
       "preview.pdf_locked": "Ce PDF est protégé par un mot de passe.",
+      "preview.document_error": "Impossible d'afficher le document. Il est peut-être endommagé ou protégé par un mot de passe.",
+      "preview.sheet_truncated": "Seul le début de cette feuille est affiché.",
+      "preview.sheet_empty": "Feuille vide",
 
       'settings.title':         'Paramètres',
       'settings.tab.general':   'Général',
@@ -508,6 +520,9 @@
       "preview.image_error": "Das Bild konnte nicht angezeigt werden. Es ist möglicherweise beschädigt oder hat ein Format, das dieses System nicht öffnet.",
       "preview.pdf_error": "Das PDF konnte nicht angezeigt werden.",
       "preview.pdf_locked": "Dieses PDF ist passwortgeschützt.",
+      "preview.document_error": "Das Dokument konnte nicht angezeigt werden. Es ist möglicherweise beschädigt oder passwortgeschützt.",
+      "preview.sheet_truncated": "Es wird nur der Anfang dieses Blatts angezeigt.",
+      "preview.sheet_empty": "Leeres Blatt",
 
       'settings.title':         'Einstellungen',
       'settings.tab.general':   'Allgemein',

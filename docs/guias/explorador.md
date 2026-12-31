@@ -1,6 +1,6 @@
 # Explorador, archivos y Ctrl+P
 
-Código: `frontend/explorer.js`, `preview.js`, `resizer.js`, `searcher.js`, `src-tauri/src/fs_explorer.rs`. Lee también [seguridad.md](seguridad.md) si tocas rutas o permisos.
+Código: `frontend/explorer.js`, `preview.js`, `pdf-preview.js`, `office-preview.js`, `src-tauri/src/spreadsheet.rs`, `resizer.js`, `searcher.js`, `src-tauri/src/fs_explorer.rs`. Lee también [seguridad.md](seguridad.md) si tocas rutas o permisos.
 
 **Abrir carpetas desde el panel sin escribir `cd` (`explorer.js` + `pty.rs::cd_shell` + hooks):**
 `browseTo` muestra la carpeta y llama `cd_shell`, que escribe la ruta en `$OCOTE_CD_FILE` y envía una secuencia que ninguna tecla produce (`ESC[6731~`; Shift+F12 en PowerShell). Cada hook la asocia a un widget que entra a la carpeta y redibuja el prompt en su lugar (zsh `reset-prompt`, fish `repaint`, PSReadLine `InvokePrompt`; bash ejecuta `_ocote_cd` y borra su rastro). El widget emite 6731 y 133 A, nunca 133 D: no terminó ningún comando.
@@ -21,6 +21,8 @@ PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su u
 - **Borrado de carpetas**: primero `count_dir_entries()` para mostrar el número en el confirm; luego `delete_item_recursive()` con `remove_dir_all`. Flujo separado para archivos (usa `delete_item` existente).
 - **Redimensionamiento**: `resizer.js` escucha `mousedown/move/up` en los handles. Desactiva `transition: none` durante el drag para evitar lag. MutationObserver reactiva/oculta el handle según el estado del panel.
 - **Preview** (`preview.js`): `read_text_file()` para código/texto; `read_file_base64()` para imágenes y PDF (`pdf-preview.js`, con pdf.js en `lib/pdfjs`). Highlight.js corre en el frontend, no en Rust.
+- **Word** (`office-preview.js`, docx-preview en `lib/docx`): se dibuja en un shadow root para que los estilos del documento no toquen la app. Se quitan los enlaces, que sacarían a la ventana de Ocote.
+- **Hojas de cálculo** (`spreadsheet.rs`, crate `calamine`): Rust devuelve una hoja a la vez como texto. Las fórmulas llegan con su último resultado guardado, y los números sin su formato (moneda, porcentaje).
 - Un clic en un archivo abre la vista previa. Cada pestaña conserva la suya (`showTabPreview`, `forgetTabPreview`) y se cierra al salir de la carpeta (`closePreviewIfMoved`).
 
 **Rutas con acentos:**
