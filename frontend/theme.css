@@ -502,7 +502,7 @@ button:focus-visible {
 
 .explorer-icon {
   flex-shrink: 0;
-  width: 22px;
+  width: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -512,15 +512,20 @@ button:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  height: 18px;   /* carpetas y archivos con filas de la misma altura */
 }
 
 .icon-wrapper svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
   display: block;
+}
+
+/* Etiqueta con el tipo de archivo (PY, XLSX): más ancha para que se lea */
+.icon-wrapper svg.icon-label {
+  width: 28px;
+  height: 18px;
 }
 
 .icon-svg {
@@ -534,11 +539,10 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  height: 16px;
-  padding: 0 3px;
-  border-radius: 2px;
-  font-size: 7px;
+  width: 28px;
+  height: 18px;
+  border-radius: 3px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1;
@@ -548,7 +552,7 @@ button:focus-visible {
 }
 
 .folder-icon {
-  font-size: 10px;
+  font-size: 14px;
   line-height: 1;
 }
 
@@ -654,6 +658,8 @@ button:focus-visible {
 }
 
 .explorer-name {
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2340,7 +2346,6 @@ button:focus-visible {
   transition: background var(--transition-fast);
 }
 .iprev-item:hover { background: var(--hover-bg); }
-.iprev-item .explorer-icon { width: 20px; flex-shrink: 0; }
 .iprev-name { overflow: hidden; text-overflow: ellipsis; }
 
 /* Separador entre archivos y carpetas en el preview */
@@ -2560,8 +2565,8 @@ button:focus-visible {
 
 .fs-result-icon {
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+  width: 28px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;

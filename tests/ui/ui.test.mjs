@@ -87,6 +87,15 @@ test('navegar en el panel mueve la terminal sin escribir en ella', async () => {
   await assertHealthy();
 });
 
+test('el menú de la ruta abre aunque el panel se actualice a mitad del clic', async () => {
+  const { x, y, width, height } = await ui.page.locator('.explorer-bc-segment[data-dropdown="true"]').boundingBox();
+  await ui.page.mouse.move(x + width / 2, y + height / 2);
+  await ui.page.mouse.down();
+  await ui.page.evaluate(() => window._explorerRefresh());
+  await ui.page.mouse.up();
+  await ui.page.waitForSelector('.explorer-bc-dropdown-item', { timeout: 2000 });
+});
+
 test('con un programa corriendo la terminal no se mueve; el botón la lleva después', async () => {
   const button = ui.page.locator('.explorer-cd-btn');
   await ui.run('tui');
@@ -366,6 +375,50 @@ test('un clic en un archivo abre la vista previa y deja el teclado en la termina
   await ui.page.waitForTimeout(200);
   assert.equal(await reads(), before + 1);
   await assertHealthy();
+});
+
+test('al ensanchar el panel los nombres largos se leen completos', async () => {
+  await ui.page.click(folder('proyecto'));
+  await ui.page.click(folder('informes'));
+  const name = ui.page.locator(folder('Monitoreo_de_medios_2026_febrero.xlsx')).locator('.explorer-name');
+  const isCut = () => name.evaluate((el) => el.scrollWidth > el.clientWidth);
+  assert.equal(await name.textContent(), 'Monitoreo_de_medios_2026_febrero.xlsx');
+  assert.equal(await isCut(), true);
+
+  const { x, y, width, height } = await ui.page.locator('#resizer-explorer').boundingBox();
+  await ui.page.mouse.move(x + width / 2, y + height / 2);
+  await ui.page.mouse.down();
+  await ui.page.mouse.move(x + 200, y + height / 2);
+  await ui.page.mouse.up();
+  assert.equal(await isCut(), false);
+  await assertHealthy();
+});
+
+test('el tipo de archivo se lee dentro del ícono', async () => {
+  await ui.page.click(folder('proyecto'));
+  await ui.page.click(folder('informes'));
+  for (const theme of ['brand', 'ember', 'badge']) {
+    await ui.page.evaluate((t) => {
+      localStorage.setItem('ocote_icon_theme', t);
+      window._explorerRefresh();
+    }, theme);
+    for (const file of ['script.py', 'Monitoreo_de_medios_2026_enero.xlsx']) {
+      const seen = await ui.page.locator(folder(file)).locator('.explorer-icon').evaluate((icon) => {
+        const label = icon.querySelector('text, .file-icon');
+        const svg = label.closest('svg');
+        const scale = svg ? svg.getBoundingClientRect().height / svg.viewBox.baseVal.height : 1;
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const box = (svg ?? label).getBoundingClientRect();
+        return {
+          size: parseFloat(getComputedStyle(label).fontSize) * scale,
+          fits: text.getBoundingClientRect().width <= box.width,
+        };
+      });
+      assert.ok(seen.size >= 10, `${theme}, ${file}: letra de ${seen.size}px`);
+      assert.ok(seen.fits, `${theme}, ${file}: la etiqueta se sale del ícono`);
+    }
+  }
 });
 
 test('hacer clic en el nombre que se está editando no abre el archivo', async () => {

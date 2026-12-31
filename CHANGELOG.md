@@ -12,6 +12,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 - La vista previa intenta abrir imágenes HEIC y TIFF. Depende de que el sistema reconozca el formato.
 
 ### Cambiado
+- **Los íconos del panel lateral son más grandes** y el tipo de archivo (`PY`, `PDF`, `XLSX`) se lee.
+  También en Ctrl+P y en la muestra de Configuración.
 - Las imágenes y los PDF se abren hasta 50 MB. Antes una foto de más de 10 MB no se podía ver.
 - Si una imagen no se puede mostrar, la vista previa lo dice, en vez de dejar un ícono roto.
 - La vista previa se cierra al cambiar de carpeta.
@@ -25,6 +27,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 - **Ctrl+F: se puede buscar otra cosa sin cerrar la barra.** El atajo regresa a la barra con el texto
   anterior seleccionado. Al volver a escribir en la terminal se quitan los resaltados; antes el comando
   nuevo se marcaba como parte de la búsqueda.
+- **Los nombres largos usan todo el ancho del panel lateral.** Antes se cortaban a 22 letras aunque el
+  panel fuera más ancho.
+- Un clic en la ruta de arriba ya no se pierde si el panel se actualiza en ese momento.
 
 ## [1.1.0] — 2026-12-30 — Navegar sin escribir `cd`, vista previa por pestaña y búsqueda corregida
 
