@@ -71,7 +71,9 @@ ckb/
 - **Fase 3 (Meses 8-12):** Tooltip educativo, sugerencias contextuales, onboarding, distribución
 - **Fase 4 (Meses 12-18):** Comunidad, devlog, lanzamiento, credibilidad técnica
 
-## Estado actual — 2026-07-04
+## Estado actual — 2026-12-30
+**v1.1.0 — Abrir carpetas del panel sin escribir `cd`, vista previa con un clic y por pestaña, Ctrl+F y Estadísticas corregidos, y rutas siempre como texto hacia el shell (detalle en CHANGELOG.md). Sin probar en Windows: la navegación del panel y que el explorador siga al `cd`.**
+
 **v1.0.2 — Shell por pestaña (indicador coloreado + selector `zsh ▾` junto al `+` para abrir pestañas con un shell específico) + i18n de las tabs Shell y Aliases (5 idiomas). v1.0.1 arregló los overlays de prompt (scroll/TUIs/Marker API); v1.0.0 estrenó la config visual de shell.**
 
 **Shell por pestaña (`tab-manager.js`):** `createTab(name, override)` / `createPane(tabId, override)` aceptan un `{id, path}` para abrir con un shell concreto; `resolveNewPaneShell` decide override → default global (`localStorage('ocote_default_shell')`) → login. Cada `paneData` guarda `shell` (id) → `renderTabLabel` pinta `.tab-shell[data-shell=…]` (color por shell en theme.css con `color-mix`). El botón `#tab-new-shell` (`updateNewShellBtn`) muestra el default y abre el menú; `TAB_MANAGER.refreshShellButton` lo sincroniza cuando `shell-config.js` cambia el default.

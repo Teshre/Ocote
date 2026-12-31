@@ -5,7 +5,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 
 ---
 
-## [Sin publicar]
+## [1.1.0] — 2026-12-30 — Navegar sin escribir `cd`, vista previa por pestaña y búsqueda corregida
+
+### Seguridad
+- **El nombre de una carpeta ya no puede ejecutar comandos.** Abrir desde Ocote una carpeta llamada,
+  por ejemplo, `$(comando)` ejecutaba ese comando. Ahora las rutas siempre llegan al shell como texto.
 
 ### Agregado
 - **Estadísticas usa las fechas del historial**: la actividad por hora y los días activos incluyen
@@ -26,9 +30,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
   la terminal tampoco sigue al panel; ahí el botón escribe el `cd`.
 
 ### Corregido
+- **Ctrl+F ya encuentra texto en la terminal.** La barra abría, pero la búsqueda fallaba.
 - **Ctrl+F: el resultado actual se distingue en todos los temas.** Ahora es un bloque sólido con el
   color de acento del tema, y los demás resultados llevan un tinte suave del mismo color. Antes el
   actual era el que menos se veía. Borrar el texto o cerrar quita los resaltados.
+- **Estadísticas mostraba horas y duraciones equivocadas.** La duración incluía el tiempo sin usar la
+  terminal, lo que también adelantaba los avisos de comandos largos. Las fechas que zsh repite al
+  activar el historial con fecha ya no se cuentan. Las duraciones se leen como `6 min 52 s`.
+- **La vista previa colorea el código** con la paleta del tema activo. Los íconos del explorador y los
+  mensajes de error también toman sus colores del tema.
+- El explorador sigue a la terminal al momento, sin esperar al sondeo de cada segundo.
+- Los prompts conservan su diseño al pegar varias líneas o cuando varios comandos terminan a la vez.
 - En bash 4 o posterior el prompt mostraba la ruta completa de la carpeta personal en vez de `~`.
 - Un comando de zsh como `: nota; ls` se confundía con una línea con fecha y perdía su inicio.
 
