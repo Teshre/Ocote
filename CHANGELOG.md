@@ -5,6 +5,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 
 ---
 
+## [Sin publicar]
+
+### Cambiado
+- **Los íconos del panel lateral son más grandes** y el tipo de archivo (`PY`, `PDF`, `XLSX`) se lee.
+  También en Ctrl+P y en la muestra de Configuración.
+
+### Corregido
+- **Los nombres largos usan todo el ancho del panel lateral.** Antes se cortaban a 22 letras aunque el
+  panel fuera más ancho.
+
 ## [1.1.0] — 2026-12-30 — Navegar sin escribir `cd`, vista previa por pestaña y búsqueda corregida
 
 ### Seguridad

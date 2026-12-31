@@ -383,7 +383,7 @@ function renderEntries(entries, path, error = null) {
                  data-name="${escapeHtml(entry.name)}"
                  data-is-dir="${entry.is_dir}">
                 <span class="explorer-icon">${iconHtml}</span>
-                <span class="explorer-name" title="${escapeHtml(entry.name)}">${escapeHtml(truncateName(entry.name, 22))}</span>
+                <span class="explorer-name" title="${escapeHtml(entry.name)}">${escapeHtml(entry.name)}</span>
             </div>
         `;
     }
@@ -1026,10 +1026,6 @@ function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
-}
-
-function truncateName(name, maxLen) {
-    return name.length <= maxLen ? name : name.substring(0, maxLen - 3) + '...';
 }
 
 // ── Sistema de íconos dinámicos v2 ──────────────────────────────────────

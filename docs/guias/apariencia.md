@@ -18,6 +18,7 @@ Código: `frontend/themes.js`, `icons.js`, `settings.js`, `ui-i18n.js`, `onboard
 - `frontend/icons.js`: SVGs Tabler Icons (MIT) + lógica para 5 temas.
 - **5 temas**: `outline`(seti), `badge`, `ember`, `brand`, `symbols`.
 - `window.ICON_SET` expone: `getIconForFile`, `getIconForFolder` (flujo seti), `getThemedIconHtml`, `getThemedFolderHtml` (brand/ember/symbols), `getIconHtmlForTheme`, `getFolderHtmlForTheme` (unificados — usados por settings preview).
+- La etiqueta de tipo (`PY`, `XLSX`) mide 28×18 con letra de 10 px o más; `ui.test.mjs` lo comprueba. No la reduzcas para ganar espacio.
 - `getEmberColor(ext)` lee `getComputedStyle(documentElement)` en runtime → los colores Ember cambian automáticamente al cambiar el tema de color.
 - `getIconTheme()` en `explorer.js` lee `localStorage('ocote_icon_theme')`.
 - `applyIconTheme()` en `settings.js` guarda en LS y llama `_explorerRefresh()` + `renderIconPreview()`.
