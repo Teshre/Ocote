@@ -1214,6 +1214,70 @@ button:focus-visible {
   height: 100%;
 }
 
+/* Preview de hojas de cálculo: pestañas fijas arriba y encabezados fijos en la tabla */
+.preview-sheet {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.preview-sheet-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+.preview-sheet-tab {
+  padding: 3px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.preview-sheet-tab:hover { background: var(--hover-bg); }
+.preview-sheet-tab.active { background: var(--accent-muted); color: var(--text-primary); }
+.preview-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.preview-sheet-note {
+  padding: 8px 12px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.preview-sheet table {
+  border-collapse: separate;   /* con collapse, los bordes fijos se desplazan */
+  border-spacing: 0;
+  font-size: 12px;
+}
+.preview-sheet :is(td, th) {
+  padding: 4px 8px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--text-primary);
+}
+.preview-sheet th {
+  position: sticky;
+  background: var(--bg-sidebar);
+  color: var(--text-dim);
+  font-weight: 400;
+  text-align: center;
+}
+.preview-sheet thead th { top: 0; z-index: 1; }
+.preview-sheet tbody th { left: 0; }
+.preview-sheet thead th:first-child { left: 0; z-index: 2; }
+
 /* Preview de binarios / no soportado */
 #preview-content .preview-unsupported {
   padding: 32px 24px;

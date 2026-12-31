@@ -19,7 +19,7 @@ Abrir una carpeta la agrega a `silentCds` en `state`, nunca a `writes`, y no dej
 
 La vista previa es de la pestaña, no de la app: al cambiar de pestaña el panel muestra la de esa pestaña o se oculta. Se cierra al cambiar de carpeta, desde el panel o con `cd`.
 
-Formatos: texto y código (UTF-8, hasta 10 MB), imágenes y PDF (hasta 50 MB). Los tipos de imagen están en `IMAGE_TYPES` (`preview.js`); el PDF lo dibuja `pdf-preview.js` con pdf.js (`lib/pdfjs`, 4.10.38, versión legacy). Hay archivos de ejemplo en `tests/ui/fixtures/`.
+Formatos: texto y código (UTF-8, hasta 10 MB), imágenes y PDF (hasta 50 MB). Los tipos de imagen están en `IMAGE_TYPES` (`preview.js`); Word (docx) y las hojas de cálculo están en `office-preview.js`, y estas las lee `spreadsheet.rs`: aquí se simulan con el JSON de sus hojas. El PDF lo dibuja `pdf-preview.js` con pdf.js (`lib/pdfjs`, 4.10.38, versión legacy). Hay archivos de ejemplo en `tests/ui/fixtures/`.
 
 Los hooks de zsh, bash, fish y PowerShell se prueban con shells reales en `tests/ui/silent-cd.test.mjs`. Si tocas `src-tauri/resources/shell/`, ejecútalo con los cuatro instalados.
 

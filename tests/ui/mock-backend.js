@@ -217,6 +217,8 @@
     git_status: () => ({}),
     // El contenido de un archivo binario se agrega ya en base64.
     read_file_base64: ({ path, shellId }) => { guard('read_file_base64', path, shellId); return lookup(path); },
+    // Una hoja de cálculo se agrega como el JSON de sus hojas ya leídas.
+    read_spreadsheet: ({ path, sheet, shellId }) => { guard('read_spreadsheet', path, shellId); return JSON.parse(lookup(path))[sheet]; },
     read_text_file: ({ path, shellId }) => { guard('read_text_file', path, shellId); return lookup(path); },
     create_file: ({ path, shellId }) => { guard('create_file', path, shellId); lookup(parentOf(path))[nameOf(path)] = ''; },
     create_directory: ({ path, shellId }) => { guard('create_directory', path, shellId); lookup(parentOf(path))[nameOf(path)] = {}; },
