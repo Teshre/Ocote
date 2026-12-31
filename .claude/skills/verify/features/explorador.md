@@ -17,7 +17,7 @@ Carpetas de prueba: `Café Divergente/menú.md`, `proyecto/` (con `src/main.rs` 
 
 Abrir una carpeta la agrega a `silentCds` en `state`, nunca a `writes`, y no deja líneas nuevas en `terminal`. En `snapshot`, `explorer` y `breadcrumb` son la carpeta del panel; `cwd` es la de la terminal. Si hay un programa corriendo (`ui run tui`) la terminal no se mueve y el botón `.explorer-cd-btn` aparece al terminar.
 
-La vista previa es de la pestaña, no de la app: al cambiar de pestaña el panel muestra la de esa pestaña o se oculta. Se cierra al cambiar de carpeta, desde el panel o con `cd`.
+La vista previa es de la pestaña, no de la app: al cambiar de pestaña el panel muestra la de esa pestaña o se oculta. Se cierra al cambiar de carpeta, desde el panel o con `cd`, y al eliminar el archivo o una carpeta que lo contiene.
 
 Formatos: texto y código (UTF-8, UTF-16 y Windows-1252, hasta 10 MB), RTF como texto, imágenes y PDF (hasta 50 MB). Los tipos de imagen están en `IMAGE_TYPES` (`preview.js`); Word (docx) y las hojas de cálculo están en `office-preview.js`, y estas las lee `spreadsheet.rs`: aquí se simulan con el JSON de sus hojas. El PDF lo dibuja `pdf-preview.js` con pdf.js (`lib/pdfjs`, 4.10.38, versión legacy). Hay archivos de ejemplo en `tests/ui/fixtures/`.
 

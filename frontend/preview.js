@@ -15,7 +15,7 @@ const SHEET_EXTS = new Set(['xlsx', 'xlsm', 'xlsb', 'xls', 'ods']);
 
 const LARGE_FILE_WARN = 512 * 1024; // 512KB — mostrar warning
 
-// Cada pestaña conserva su archivo abierto: tabId → { name, el, shellId, dir, scrollTop,
+// Cada pestaña conserva su archivo abierto: tabId → { path, name, el, shellId, dir, scrollTop,
 // scrollLeft, dispose }. Se guarda el contenido ya cargado, para no leerlo otra vez al volver.
 // `dir` es la carpeta que mostraba el panel: al salir de ella se cierra la vista previa.
 const _previews = new Map();
@@ -35,7 +35,7 @@ function openPreview(filePath, fileName) {
     el.className = 'preview-doc';
     el.innerHTML = `<div id="preview-loading">${escapeHtml(window.I18N.get('preview.loading'))}</div>`;
     const preview = {
-        name: fileName, el, shellId: window.ocoteActiveShellId, dir: window.ocoteExplorerPath,
+        path: filePath, name: fileName, el, shellId: window.ocoteActiveShellId, dir: window.ocoteExplorerPath,
         scrollTop: 0, scrollLeft: 0, dispose: null,
     };
     dropPreview(tabId);
@@ -77,6 +77,17 @@ function closePreview() {
 function closePreviewIfMoved(shellId, dir) {
     const preview = _previews.get(activeTabId());
     if (preview?.shellId === shellId && preview.dir !== dir) closePreview();
+}
+
+// Al eliminar un archivo, o una carpeta que lo contiene, se cierra su vista previa
+// en todas las pestañas que lo tengan abierto.
+function closePreviewsOf(deletedPath) {
+    for (const [tabId, { path }] of [..._previews]) {
+        const inside = path.startsWith(deletedPath) && /^[\\/]/.test(path.slice(deletedPath.length));
+        if (path !== deletedPath && !inside) continue;
+        forgetTabPreview(tabId);
+        refitTerminals();
+    }
 }
 
 // Pone en el panel la vista previa de la pestaña, o lo oculta si no tiene.
@@ -236,5 +247,6 @@ document.addEventListener('DOMContentLoaded', () => {
 window.openPreview = openPreview;
 window.closePreview = closePreview;
 window.closePreviewIfMoved = closePreviewIfMoved;
+window.closePreviewsOf = closePreviewsOf;
 window.showTabPreview = showTabPreview;
 window.forgetTabPreview = forgetTabPreview;

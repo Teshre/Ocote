@@ -25,7 +25,7 @@ PowerShell `Set-Location` NO cambia el cwd del proceso a nivel OS (mantiene su u
 - **Codificaciones** (`text_decode.rs`): UTF-8, UTF-16 con BOM y, si no es ninguna, Windows-1252. De un RTF se muestra solo el texto.
 - **Word** (`office-preview.js`, docx-preview en `lib/docx`): se dibuja en un shadow root para que los estilos del documento no toquen la app. Se quitan los enlaces, que sacarían a la ventana de Ocote.
 - **Hojas de cálculo** (`spreadsheet.rs`, crate `calamine`): Rust devuelve una hoja a la vez como texto. Las fórmulas llegan con su último resultado guardado, y los números sin su formato (moneda, porcentaje).
-- Un clic en un archivo abre la vista previa. Cada pestaña conserva la suya (`showTabPreview`, `forgetTabPreview`) y se cierra al salir de la carpeta (`closePreviewIfMoved`).
+- Un clic en un archivo abre la vista previa. Cada pestaña conserva la suya (`showTabPreview`, `forgetTabPreview`) y se cierra al salir de la carpeta (`closePreviewIfMoved`) o al eliminar el archivo o una carpeta que lo contiene, en todas las pestañas (`closePreviewsOf`).
 
 **Rutas con acentos:**
 - **Normalización Unicode de paths (CRÍTICO)**: macOS guarda nombres en NFC (`é`) o NFD (`e`+◌́) según cómo se crearon — incluso mezclado en el mismo directorio. `validate_path_in_root` usa `resolve_existing(path)` que prueba `canonicalize()` en cruda→NFC→NFD y devuelve la primera que resuelva. NUNCA usar `path.exists()`/`canonicalize()` directo sobre paths del usuario: fallan con ENOENT si la forma no byte-coincide con el disco (bug de "Café Divergente" en producción). En APFS estándar, la forma NFC siempre resuelve. Igual para leer archivos de texto/historial: usar `from_utf8_lossy` (ver stats.rs).
