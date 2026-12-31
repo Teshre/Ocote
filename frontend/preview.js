@@ -12,9 +12,9 @@ const IMAGE_TYPES = {
 
 const LARGE_FILE_WARN = 512 * 1024; // 512KB — mostrar warning
 
-// Cada pestaña conserva su archivo abierto: tabId → { name, el, scrollTop, scrollLeft, dispose }.
-// Se guarda el contenido ya cargado y no la ruta: al volver, el shell puede estar
-// en otra carpeta y el backend rechazaría leer el archivo de nuevo.
+// Cada pestaña conserva su archivo abierto: tabId → { name, el, shellId, dir, scrollTop,
+// scrollLeft, dispose }. Se guarda el contenido ya cargado, para no leerlo otra vez al volver.
+// `dir` es la carpeta que mostraba el panel: al salir de ella se cierra la vista previa.
 const _previews = new Map();
 let _shownTabId = null;   // pestaña cuya vista previa está en el panel
 
@@ -31,7 +31,10 @@ function openPreview(filePath, fileName) {
     const el = document.createElement('div');
     el.className = 'preview-doc';
     el.innerHTML = `<div id="preview-loading">${escapeHtml(window.I18N.get('preview.loading'))}</div>`;
-    const preview = { name: fileName, el, scrollTop: 0, scrollLeft: 0, dispose: null };
+    const preview = {
+        name: fileName, el, shellId: window.ocoteActiveShellId, dir: window.ocoteExplorerPath,
+        scrollTop: 0, scrollLeft: 0, dispose: null,
+    };
     dropPreview(tabId);
     _previews.set(tabId, preview);
 
@@ -59,6 +62,13 @@ function closePreview() {
     dropPreview(tabId);
     renderPreview(tabId);
     refitTerminals();
+}
+
+// explorer.js avisa qué carpeta corresponde al shell activo. Otro panel dividido de la
+// misma pestaña puede estar en otra carpeta: solo cuenta el que abrió el archivo.
+function closePreviewIfMoved(shellId, dir) {
+    const preview = _previews.get(activeTabId());
+    if (preview?.shellId === shellId && preview.dir !== dir) closePreview();
 }
 
 // Pone en el panel la vista previa de la pestaña, o lo oculta si no tiene.
@@ -144,9 +154,14 @@ async function loadImagePreview(filePath, contentEl, type) {
     try {
         const img = new Image();
         img.alt = '';
-        img.src = `data:image/${type};base64,${await readBase64(filePath)}`;
-        // Falla si está dañada o si este sistema no abre el formato.
-        await img.decode().catch(() => { throw ''; });
+        const base64 = await readBase64(filePath);
+        // Falla si está dañada o si este sistema no abre el formato. No usar img.decode():
+        // en WebKit rechaza imágenes que sí se pueden mostrar (bugs.webkit.org/188347).
+        await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = () => reject('');
+            img.src = `data:image/${type};base64,${base64}`;
+        });
         const box = document.createElement('div');
         box.className = 'preview-image';
         box.append(img);
@@ -193,5 +208,6 @@ document.addEventListener('DOMContentLoaded', () => {
 // Exponer para explorer.js, searcher.js y tab-manager.js
 window.openPreview = openPreview;
 window.closePreview = closePreview;
+window.closePreviewIfMoved = closePreviewIfMoved;
 window.showTabPreview = showTabPreview;
 window.forgetTabPreview = forgetTabPreview;

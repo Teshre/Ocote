@@ -382,8 +382,6 @@ test('cada pestaña conserva su propia vista previa', async () => {
   await ui.page.click(folder('a.txt'));
   await ui.page.waitForSelector('#preview-content .hljs');
   await ui.page.evaluate(() => { document.getElementById('preview-content').scrollTop = 900; });
-  await ui.run('cd ../proyecto');   // desde aquí el backend ya no dejaría leer a.txt
-
   await ui.page.click('#tab-new');
   await eventually((s) => s.tabs.length === 2 && !s.open.includes('preview'));
   await ui.page.click(folder('notas.md'));
@@ -406,6 +404,32 @@ test('cada pestaña conserva su propia vista previa', async () => {
   await assertHealthy();
 });
 
+test('la vista previa se cierra al cambiar de carpeta', async () => {
+  const closed = () => eventually((s) => !s.open.includes('preview'));
+  const open = async (name) => { await ui.page.click(folder(name)); await eventually((s) => s.open.includes('preview')); };
+
+  await open('notas.md');
+  await ui.run('ls');   // un comando que no cambia de carpeta la deja abierta
+  await eventually((s) => s.terminal.join().includes('Café Divergente'));
+  assert.ok((await ui.snapshot()).open.includes('preview'));
+  await ui.page.click(folder('proyecto'));
+  await closed();
+  await eventually((s) => s.explorer.includes('README.md'));
+  await open('README.md');
+  await ui.run('cd ..');
+  await closed();
+
+  // Enfocar otro panel dividido, que está en otra carpeta, no la cierra.
+  await eventually((s) => s.explorer.includes('notas.md'));
+  await open('notas.md');
+  await ui.page.click('#split-col-btn');
+  await eventually((s) => s.panes === 2);
+  await ui.run('cd proyecto');
+  await eventually((s) => s.cwd.endsWith('/proyecto'));
+  assert.ok((await ui.snapshot()).open.includes('preview'));
+  await assertHealthy();
+});
+
 // Agrega archivos binarios a la carpeta inicial y abre uno con un clic.
 async function openFixture(name, base64 = fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'base64')) {
   await ui.page.evaluate(([n, b]) => { window.__mock.addDir(n, b); dirCache.clear(); return loadDirectory('/home/demo'); }, [name, base64]);
@@ -418,6 +442,8 @@ test('la vista previa muestra imágenes y avisa si no puede', async () => {
   await openFixture('foto.PNG', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
   await ui.page.waitForSelector('.preview-image img', { timeout: 3000 });
   assert.equal(await ui.page.evaluate(() => document.querySelector('.preview-image img').naturalWidth), 1);
+  await openFixture('dibujo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><circle r="9"/></svg>').toString('base64'));
+  await ui.page.waitForSelector('.preview-image img[src^="data:image/svg"]', { timeout: 3000 });
   await openFixture('dañada.jpg', 'eA==');
   assert.match(await message(), /No se pudo mostrar la imagen/);
   await assertHealthy();

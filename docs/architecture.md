@@ -191,13 +191,14 @@ Las funciones están divididas en tres capas:
 
 El backend tiene dos comandos:
 - `read_text_file(path)` → `String` (UTF-8). Falla si es binario.
-- `read_file_base64(path)` → `String` (base64). Para imágenes.
+- `read_file_base64(path)` → `String` (base64). Para imágenes y PDF.
 
 El frontend detecta la extensión y decide qué hacer:
 - Código/texto → `read_text_file` + `hljs.highlightAuto()` (highlight.js bundleado, sin CDN).
 - Imágenes (png/jpg/gif/svg/webp) → `read_file_base64` + data URL en `<img>`.
 - Archivos >512KB → warning + truncado a 512KB en el preview.
-- Archivos >10MB → el backend rechaza con error (`MAX_PREVIEW_SIZE` en `fs_explorer.rs`).
+- PDF → `read_file_base64` + pdf.js (`pdf-preview.js`).
+- Texto >10MB, o imágenes y PDF >50MB → el backend rechaza con error (`fs_explorer.rs`).
 - Resto → mensaje "Vista previa no disponible".
 
 Se abre con un clic en el explorador, desde el menú contextual o con Ctrl+P. Cada pestaña conserva
@@ -267,14 +268,14 @@ aparecía al hacer `cd ..` desde una subcarpeta.
 default-src 'self'
 img-src 'self' data: asset: https://asset.localhost
 style-src 'self' 'unsafe-inline'
-script-src 'self'
+script-src 'self' 'wasm-unsafe-eval'
 font-src 'self' data:
 ```
 `'unsafe-inline'` se mantiene en styles porque el JS genera estilos
 dinámicos (preview de highlight.js, position de overlays).
 
-**5. Límite de tamaño de archivo.** `MAX_PREVIEW_SIZE = 10 * 1024 * 1024` en
-`fs_explorer.rs::read_text_file` y `read_file_base64`. Previene DoS por
+**5. Límite de tamaño de archivo.** 10 MB en `read_text_file` y 50 MB en
+`read_file_base64` (`fs_explorer.rs`). Previene DoS por
 preview de archivos grandes.
 
 **6. Escapado de `osascript`.** Notificaciones del sistema en macOS dev
