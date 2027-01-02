@@ -917,6 +917,7 @@ async function handleContextAction(action) {
                             path: target.path,
                             shellId: window.ocoteActiveShellId,
                         });
+                        window.closePreviewsOf?.(target.path);
                         refreshDirectory(currentPath);
                     } catch (err) {
                         console.error('[Explorer] Error al eliminar carpeta:', err);
@@ -931,6 +932,7 @@ async function handleContextAction(action) {
                             path: target.path,
                             shellId: window.ocoteActiveShellId,
                         });
+                        window.closePreviewsOf?.(target.path);
                         refreshDirectory(currentPath);
                     } catch (err) {
                         console.error('[Explorer] Error al eliminar archivo:', err);

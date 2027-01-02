@@ -549,6 +549,42 @@ async function openFixture(name, base64 = fs.readFileSync(new URL(`fixtures/${na
 const drawn = (n) => ui.page.waitForSelector(`.preview-pdf-page:nth-child(${n}) canvas`, { timeout: 5000 });
 const message = () => ui.page.textContent('.preview-unsupported', { timeout: 5000 });
 
+test('la vista previa se cierra al eliminar su archivo o la carpeta que lo contiene', async () => {
+  const remove = async (name) => {
+    await ui.page.click(folder(name), { button: 'right' });
+    await ui.page.click('.ctx-item[data-action="delete"]');
+    await ui.page.click('.ocote-confirm-ok');
+    await eventually((s) => !s.explorer.includes(name));
+  };
+  await ui.page.evaluate(() => window.__mock.addDir('caja', { src: { 'a.txt': 'a' }, 'src-viejo': { 'b.txt': 'b' } }));
+  await ui.run('cd caja');
+  await eventually((s) => s.explorer.includes('src-viejo'));
+
+  // Eliminar otro elemento la deja abierta, aunque su nombre empiece igual.
+  await ui.page.evaluate(() => window.openPreview(`${window.ocoteExplorerPath}/src-viejo/b.txt`, 'b.txt'));
+  await remove('src');
+  assert.equal(await previewName(), 'b.txt');
+  assert.ok((await ui.snapshot()).open.includes('preview'));
+  await remove('src-viejo');
+  await eventually((s) => !s.open.includes('preview'));
+
+  // El mismo archivo abierto en dos pestañas se cierra en las dos.
+  await ui.run('cd ..');
+  await eventually((s) => s.explorer.includes('notas.md'));
+  await ui.page.click(folder('notas.md'));
+  await eventually((s) => s.open.includes('preview'));
+  await ui.page.click('#tab-new');
+  await eventually((s) => s.tabs.length === 2 && s.explorer.includes('notas.md') && !s.open.includes('preview'));
+  await ui.page.click(folder('notas.md'));
+  await eventually((s) => s.open.includes('preview'));
+  await remove('notas.md');
+  await eventually((s) => !s.open.includes('preview'));
+  await tabName(0).click();
+  await eventually((s) => s.tabs[0].active);
+  assert.ok(!(await ui.snapshot()).open.includes('preview'));
+  await assertHealthy();
+});
+
 test('la vista previa muestra imágenes y avisa si no puede', async () => {
   await openFixture('foto.PNG', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
   await ui.page.waitForSelector('.preview-image img', { timeout: 3000 });
